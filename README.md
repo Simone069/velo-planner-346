@@ -19,6 +19,17 @@ Create a free account at <https://account.heigit.org> and copy your API key. It 
 3. Under **Authentication > URL Configuration**, set the Site URL to where the app runs and add `http://localhost:3000/auth/confirm` (plus your production equivalent) to the redirect URLs.
 4. Copy the project URL and the publishable (anon) key.
 
+5. Make the confirmation link lead to your own site. Under **Authentication > URL Configuration**, set the Site URL to your site (not a `*.vercel.app` address you do not use) and list it under Redirect URLs. Under **Authentication > Email Templates > Confirm signup**, replace the link with
+   ```html
+   <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">Confirm your email</a>
+   ```
+   The link then goes straight from the email to your site. Also set `NEXT_PUBLIC_SITE_URL` (below).
+6. Make the first admin. Register in the app, confirm the email, then run once in the SQL editor:
+   ```sql
+   update public.profiles set role = 'admin' where email = 'you@example.com';
+   ```
+   After that, admins promote other admins on the Admin page. Admins land there after signing in.
+
 Supabase's built-in email sender is heavily rate limited. Configure your own SMTP before real users sign up.
 
 ### 3. Run
@@ -35,6 +46,7 @@ npm run dev                  # http://localhost:3000
 | --- | --- | --- |
 | `APP_ACCESS_CODE` | in production | 6-digit code for visitors. Server only. |
 | `ORS_API_KEY` | yes | openrouteservice key. Server only. |
+| `NEXT_PUBLIC_SITE_URL` | for accounts | Address of your site, e.g. `https://velo.example.ch`. Confirmation links in emails lead here. |
 | `NEXT_PUBLIC_SUPABASE_URL` | for saving and sharing | Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | for saving and sharing | Publishable (anon) key. Never use the service role key. |
 | `ORS_BASE_URL`, `ORS_GEOCODE_URL` | no | Override the routing and geocoding endpoints |
@@ -57,6 +69,7 @@ npm run build
 
 - Loops up to 100 km use the openrouteservice round trip feature. Longer loops, and routes with an end point, are built from waypoints the app places itself. The server corrects the requested length up to 4 times and keeps the closest result.
 - The access code is checked for every page and API call except shared route links (`/r/…`) and email confirmation. Changing the code signs everyone out.
+- Accounts use Supabase Auth (passwords are hashed there, never in this app). Roles and the sign-in log live in `public.profiles` and `public.login_events`. The role is read from that table, not from token metadata a user could edit. Row level security lets only admins read everyone's profile and the log, and lets them change only the `role` column of other people (never their own, so the last admin cannot lock everyone out). A database trigger writes the log on every sign-in, so a client cannot fake or skip it. The Admin page answers 404 for everyone who is not an admin.
 - Routes are readable only by their owner. A share link calls `get_shared_route`, which returns the single route with that unguessable id, so saved routes cannot be listed by others.
 - The map views (Dark, Light, Standard, 3D) are defined in `src/lib/map-style.ts`; the picker is at the bottom right of the map.
 
@@ -67,5 +80,7 @@ npm run build
 - Each generated route uses several requests of your openrouteservice quota.
 - A 6-digit code is a light barrier. It does not protect the Supabase project itself, which relies on row level security.
 - Google My Maps displays an exported route; it does not offer turn-by-turn navigation for it.
+- The sign-in log keeps the email and the time of successful sign-ins only: no IP address, no failed attempts, and no live "who is online". Delete old rows from `public.login_events` now and then.
+- Admin accounts have no second factor. Turn on a stricter password policy (minimum length, leaked password check) under Supabase **Authentication > Sign In / Providers**, and use strong, unique passwords for admins.
 - The built-in rate limit is per server instance.
 - A shared route shows its exact start point.

@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 // Supabase's roles and auth schema.
 const ALICE = "00000000-0000-0000-0000-00000000000a";
 const BOB = "00000000-0000-0000-0000-00000000000b";
+const CAROL = "00000000-0000-0000-0000-00000000000c";
 let db: PGlite;
 
 const folder = new URL("../supabase/migrations/", import.meta.url);
@@ -34,11 +35,11 @@ beforeAll(async () => {
   await db.exec(`
     create role anon; create role authenticated;
     create schema auth;
-    create table auth.users (id uuid primary key);
+    create table auth.users (id uuid primary key, email text, last_sign_in_at timestamptz);
     create function auth.uid() returns uuid language sql stable
       as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
     grant usage on schema auth, public to anon, authenticated;
-    insert into auth.users values ('${ALICE}'), ('${BOB}');
+    insert into auth.users (id, email) values ('${ALICE}', 'alice@example.com'), ('${BOB}', 'bob@example.com');
   `);
   await db.exec(migration);
   await as("authenticated", ALICE, insert(ALICE));
@@ -90,5 +91,92 @@ describe("routes table security", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).not.toHaveProperty("user_id");
     expect(await as("anon", null, "select * from public.get_shared_route('nope')")).toHaveLength(0);
+  });
+});
+
+describe("roles and the sign-in log", () => {
+  const role = async (id: string) =>
+    (await db.query<{ role: string }>(`select role from public.profiles where id = '${id}'`)).rows[0]?.role;
+
+  beforeAll(async () => {
+    // The first admin is made by hand, as the migration says.
+    await db.exec(`update public.profiles set role = 'admin' where email = 'alice@example.com'`);
+  });
+
+  it("gives existing and new accounts a profile with the role user", async () => {
+    expect(await role(BOB)).toBe("user");
+    await db.exec(`insert into auth.users (id, email) values ('${CAROL}', 'carol@example.com')`);
+    expect(await role(CAROL)).toBe("user");
+  });
+
+  it("shows everyone only their own profile, and admins all of them", async () => {
+    expect(await as("authenticated", BOB, "select id from public.profiles")).toHaveLength(1);
+    expect(await as("authenticated", ALICE, "select id from public.profiles")).toHaveLength(3);
+  });
+
+  it("blocks anonymous access", async () => {
+    await expect(as("anon", null, "select * from public.profiles")).rejects.toThrow(/permission denied/);
+    await expect(as("anon", null, "select * from public.login_events")).rejects.toThrow(/permission denied/);
+  });
+
+  it("does not let a user make themselves admin", async () => {
+    const rows = await as("authenticated", BOB, `update public.profiles set role = 'admin' where id = '${BOB}' returning id`);
+    expect(rows).toHaveLength(0);
+    expect(await role(BOB)).toBe("user");
+  });
+
+  it("does not let a user make someone else admin", async () => {
+    const rows = await as("authenticated", BOB, `update public.profiles set role = 'admin' where id = '${CAROL}' returning id`);
+    expect(rows).toHaveLength(0);
+    expect(await role(CAROL)).toBe("user");
+  });
+
+  it("lets clients change nothing but the role", async () => {
+    await expect(
+      as("authenticated", ALICE, `update public.profiles set email = 'x@example.com' where id = '${BOB}'`),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      as("authenticated", ALICE, `insert into public.profiles (id, email, role) values (gen_random_uuid(), 'x@example.com', 'admin')`),
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it("lets an admin promote and demote others, but not themselves", async () => {
+    const up = await as("authenticated", ALICE, `update public.profiles set role = 'admin' where id = '${BOB}' returning id`);
+    expect(up).toHaveLength(1);
+    expect(await role(BOB)).toBe("admin");
+    // Bob, now an admin, can act on Alice but not on himself.
+    expect(await as("authenticated", BOB, `update public.profiles set role = 'user' where id = '${BOB}' returning id`)).toHaveLength(0);
+    const down = await as("authenticated", BOB, `update public.profiles set role = 'user' where id = '${ALICE}' returning id`);
+    expect(down).toHaveLength(1);
+    // Put things back for the next tests.
+    await as("authenticated", BOB, `update public.profiles set role = 'admin' where id = '${ALICE}'`);
+    await as("authenticated", ALICE, `update public.profiles set role = 'user' where id = '${BOB}'`);
+    expect(await role(ALICE)).toBe("admin");
+    expect(await role(BOB)).toBe("user");
+  });
+
+  it("rejects a role that does not exist", async () => {
+    await expect(
+      as("authenticated", ALICE, `update public.profiles set role = 'owner' where id = '${BOB}'`),
+    ).rejects.toThrow(/check constraint/);
+  });
+
+  it("logs a sign-in, for admins to read only", async () => {
+    await db.exec(`update auth.users set last_sign_in_at = now() where id = '${BOB}'`);
+    // A refresh that does not change the time is not a sign-in.
+    await db.exec(`update auth.users set email = email where id = '${BOB}'`);
+    const log = await as<{ email: string }>("authenticated", ALICE, "select email from public.login_events");
+    expect(log.map((r) => r.email)).toEqual(["bob@example.com"]);
+    expect(await as("authenticated", BOB, "select * from public.login_events")).toHaveLength(0);
+    const [{ last_sign_in_at }] = await as<{ last_sign_in_at: string | null }>(
+      "authenticated", BOB, "select last_sign_in_at from public.profiles",
+    );
+    expect(last_sign_in_at).not.toBeNull();
+  });
+
+  it("does not let clients write the log", async () => {
+    await expect(
+      as("authenticated", ALICE, `insert into public.login_events (user_id, email) values ('${BOB}', 'bob@example.com')`),
+    ).rejects.toThrow(/permission denied/);
   });
 });

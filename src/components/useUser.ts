@@ -16,3 +16,25 @@ export function useUser() {
   }, []);
   return user;
 }
+
+/** Whether the signed-in user is an admin. Only decides what is shown: the server and the database check again. */
+export function useIsAdmin(user: User | null) {
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    setAdmin(false);
+    if (!user || !supabaseConfigured) return;
+    let stale = false;
+    createClient()
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!stale) setAdmin(data?.role === "admin");
+      });
+    return () => {
+      stale = true;
+    };
+  }, [user?.id]);
+  return admin;
+}
