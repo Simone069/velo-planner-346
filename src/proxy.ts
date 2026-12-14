@@ -1,9 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { ACCESS_COOKIE, hasAccess, isPublicPath } from "@/lib/access";
 import { supabaseConfigured, supabaseKey, supabaseUrl } from "@/lib/supabase/config";
 
-// Refreshes the Supabase session cookie before pages render.
+// Checks the access code, then refreshes the Supabase session cookie.
 export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  if (!isPublicPath(path) && !(await hasAccess(request.cookies.get(ACCESS_COOKIE)?.value))) {
+    return path.startsWith("/api/")
+      ? NextResponse.json({ error: "Enter the access code first. Reload the page." }, { status: 401 })
+      : NextResponse.redirect(new URL("/access", request.url));
+  }
+
   let response = NextResponse.next({ request });
   if (!supabaseConfigured) return response;
 
@@ -24,5 +32,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|maplibre|favicon.ico|icon.svg).*)"],
+  matcher: ["/((?!_next/static|_next/image|maplibre/|favicon.ico|icon.svg).*)"],
 };

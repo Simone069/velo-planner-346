@@ -24,7 +24,7 @@ describe("generateClosest", () => {
   it("keeps the closest attempt and never asks for more than 100 km", async () => {
     const lengths = [70_000, 92_000, 60_000, 80_000];
     const fetch = vi.fn(async (_length: number) => route(lengths[fetch.mock.calls.length - 1]));
-    expect((await generateClosest(100_000, 1, fetch)).distanceM).toBe(92_000);
+    expect((await generateClosest(100_000, 1, fetch, 100_000)).distanceM).toBe(92_000);
     expect(Math.max(...fetch.mock.calls.map(([l]) => l))).toBeLessThanOrEqual(100_000);
   });
 

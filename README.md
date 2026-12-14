@@ -1,6 +1,6 @@
 # Veloroute Planner
 
-Plan a cycling loop of the length you want (5 to 100 km) from any start point, see it on a dark map, save it and share it by link.
+Plan a cycling route of the length you want (5 to 2000 km) as a loop or to an end point, see it on a dark map, export it as GPX or CSV, save it and share it by link. The app is protected by a 6-digit access code.
 
 Next.js 16, TypeScript, MapLibre GL, Supabase, openrouteservice, OpenFreeMap.
 
@@ -15,7 +15,7 @@ Create a free account at <https://account.heigit.org> and copy your API key. It 
 ### 2. Supabase project
 
 1. Create a project at <https://supabase.com>.
-2. Open **SQL Editor**, paste `supabase/migrations/20261214000000_routes.sql` and run it (or `supabase db push` with the Supabase CLI).
+2. Open **SQL Editor** and run the files in `supabase/migrations/` one after the other, oldest first (or `supabase db push` with the Supabase CLI).
 3. Under **Authentication > URL Configuration**, set the Site URL to where the app runs and add `http://localhost:3000/auth/confirm` (plus your production equivalent) to the redirect URLs.
 4. Copy the project URL and the publishable (anon) key.
 
@@ -33,6 +33,7 @@ npm run dev                  # http://localhost:3000
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
+| `APP_ACCESS_CODE` | in production | 6-digit code for visitors. Server only. |
 | `ORS_API_KEY` | yes | openrouteservice key. Server only. |
 | `NEXT_PUBLIC_SUPABASE_URL` | for saving and sharing | Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | for saving and sharing | Publishable (anon) key. Never use the service role key. |
@@ -54,13 +55,17 @@ npm run build
 
 ## How it works
 
-- `/api/route` asks openrouteservice for a `cycling-regular` round trip, avoiding ferries, steps and fords. The requested length is only a preference for the service, so the server retries with a corrected length (up to 4 requests) and keeps the closest result.
+- Loops up to 100 km use the openrouteservice round trip feature. Longer loops, and routes with an end point, are built from waypoints the app places itself. The server corrects the requested length up to 4 times and keeps the closest result.
+- The access code is checked for every page and API call except shared route links (`/r/…`) and email confirmation. Changing the code signs everyone out.
 - Routes are readable only by their owner. A share link calls `get_shared_route`, which returns the single route with that unguessable id, so saved routes cannot be listed by others.
 - The map style is defined in `src/lib/map-style.ts`.
 
 ## Limits
 
 - The routing profile favours bike-friendly ways. openrouteservice has no "scenic" option for cycling, so scenery is not optimised.
-- Each generated route uses up to 4 requests of your openrouteservice quota.
+- Long routes are less tidy than short ones (they can contain out-and-back spurs) and can fail or time out, especially near lakes and mountains.
+- Each generated route uses several requests of your openrouteservice quota.
+- A 6-digit code is a light barrier. It does not protect the Supabase project itself, which relies on row level security.
+- Google My Maps displays an exported route; it does not offer turn-by-turn navigation for it.
 - The built-in rate limit is per server instance.
 - A shared route shows its exact start point.

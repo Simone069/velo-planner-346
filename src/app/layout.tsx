@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Veloroute Planner", template: "%s | Veloroute" },
-  description: "Cycling loops of the length you want, from wherever you start.",
+  description: "Cycling routes of the length you want, from wherever you start.",
 };
 
 export const viewport: Viewport = { themeColor: "#131614", colorScheme: "dark" };

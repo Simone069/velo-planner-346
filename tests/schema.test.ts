@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -8,10 +8,11 @@ const ALICE = "00000000-0000-0000-0000-00000000000a";
 const BOB = "00000000-0000-0000-0000-00000000000b";
 let db: PGlite;
 
-const migration = readFileSync(
-  new URL("../supabase/migrations/20261214000000_routes.sql", import.meta.url),
-  "utf8",
-);
+const folder = new URL("../supabase/migrations/", import.meta.url);
+const migration = readdirSync(folder)
+  .sort()
+  .map((file) => readFileSync(new URL(file, folder), "utf8"))
+  .join("\n");
 
 async function as<T>(role: "anon" | "authenticated", user: string | null, sql: string) {
   await db.exec(`reset role; select set_config('test.uid', '${user ?? ""}', false); set role ${role};`);
@@ -67,6 +68,14 @@ describe("routes table security", () => {
       const sql = insert(ALICE).replace("[[7.44,46.95],[7.45,46.96]]", bad);
       await expect(as("authenticated", ALICE, sql)).rejects.toThrow(/check constraint/);
     }
+  });
+
+  it("accepts 2000 km with an end point, but not half an end point", async () => {
+    const base = insert(BOB).replace("30000, 30500", "2000000, 2010000");
+    const full = base.replace("geometry)", "geometry, end_label, end_lng, end_lat)").replace("]]')", "]]', 'Chur', 9.5, 46.8)");
+    await as("authenticated", BOB, full);
+    const half = base.replace("geometry)", "geometry, end_lng)").replace("]]')", "]]', 9.5)");
+    await expect(as("authenticated", BOB, half)).rejects.toThrow(/routes_end_complete/);
   });
 
   it("does not let another user delete a route", async () => {

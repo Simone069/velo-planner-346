@@ -4,11 +4,15 @@ import { useEffect, useState } from "react";
 import type { LngLat, Start } from "@/lib/types";
 
 interface Props {
+  id: string;
+  label: string;
+  placeholder: string;
+  hint: string;
   value: Start | null;
   onSelect: (place: Start) => void;
 }
 
-export default function PlaceSearch({ value, onSelect }: Props) {
+export default function PlaceSearch({ id, label, placeholder, hint, value, onSelect }: Props) {
   const [text, setText] = useState("");
   const [typing, setTyping] = useState(false);
   const [places, setPlaces] = useState<Start[]>([]);
@@ -73,15 +77,15 @@ export default function PlaceSearch({ value, onSelect }: Props) {
   const open = typing && places.length > 0;
   return (
     <div className="search" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setTyping(false)}>
-      <label htmlFor="start">Start and finish</label>
+      <label htmlFor={id}>{label}</label>
       <input
-        id="start" className="field" value={text} placeholder="Search an address or place"
-        autoComplete="off" role="combobox" aria-expanded={open} aria-controls="places" aria-autocomplete="list"
+        id={id} className="field" value={text} placeholder={placeholder}
+        autoComplete="off" role="combobox" aria-expanded={open} aria-controls={`${id}-places`} aria-autocomplete="list"
         onChange={(e) => { setTyping(true); setText(e.target.value); }}
         onKeyDown={onKeyDown}
       />
       {open && (
-        <ul className="options" id="places" role="listbox" onMouseDown={(e) => e.preventDefault()}>
+        <ul className="options" id={`${id}-places`} role="listbox" onMouseDown={(e) => e.preventDefault()}>
           {places.map((p, i) => (
             <li key={`${p.lng},${p.lat},${i}`} role="presentation">
               <button type="button" role="option" aria-selected={i === active} onClick={() => choose(p)}>{p.label}</button>
@@ -89,7 +93,7 @@ export default function PlaceSearch({ value, onSelect }: Props) {
           ))}
         </ul>
       )}
-      <p className="hint" role="status">{typing && message ? message : "Or click anywhere on the map."}</p>
+      <p className="hint" role="status">{typing && message ? message : hint}</p>
     </div>
   );
 }

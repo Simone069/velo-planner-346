@@ -10,6 +10,7 @@ import type { Coordinate, LngLat } from "@/lib/types";
 
 interface Props {
   start: LngLat | null;
+  end?: LngLat | null;
   coordinates: Coordinate[] | null;
   onPick?: (point: LngLat) => void;
 }
@@ -20,10 +21,11 @@ const line = (coordinates: Coordinate[]) => ({
   geometry: { type: "LineString" as const, coordinates },
 });
 
-export default function RouteMap({ start, coordinates, onPick }: Props) {
+export default function RouteMap({ start, end = null, coordinates, onPick }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const marker = useRef<Marker | null>(null);
+  const endMarker = useRef<Marker | null>(null);
   const pick = useRef(onPick);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -88,6 +90,7 @@ export default function RouteMap({ start, coordinates, onPick }: Props) {
       instance.remove();
       map.current = null;
       marker.current = null;
+      endMarker.current = null;
       setReady(false);
     };
   }, []);
@@ -108,6 +111,16 @@ export default function RouteMap({ start, coordinates, onPick }: Props) {
       marker.current = new Marker({ element }).setLngLat(start).addTo(map.current);
     }
   }, [start?.[0], start?.[1], ready]);
+
+  useEffect(() => {
+    endMarker.current?.remove();
+    endMarker.current = null;
+    if (!map.current || !end) return;
+    const element = document.createElement("div");
+    element.className = "end-marker";
+    element.title = "Finish";
+    endMarker.current = new Marker({ element }).setLngLat(end).addTo(map.current);
+  }, [end?.[0], end?.[1], ready]);
 
   useEffect(() => {
     if (!map.current || !ready) return;

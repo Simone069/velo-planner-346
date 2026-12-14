@@ -54,7 +54,7 @@ label, .label { display: block; font-weight: 600; margin-bottom: 8px; }
 /* Distance: the one large element */
 .distance-row { display: flex; align-items: baseline; gap: 10px; }
 .distance-input {
-  width: 3.1ch; background: none; border: 0; border-bottom: 2px solid var(--line);
+  width: 4.2ch; background: none; border: 0; border-bottom: 2px solid var(--line);
   font-size: 88px; line-height: 1; font-weight: 750; font-stretch: 68%;
   font-variant-numeric: tabular-nums; -moz-appearance: textfield;
 }
@@ -65,8 +65,12 @@ label, .label { display: block; font-weight: 600; margin-bottom: 8px; }
 .ruler { margin-top: 14px; }
 .ruler input {
   -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 34px; cursor: ew-resize;
-  /* a tick every 5 km between 5 and 100 */
-  background: repeating-linear-gradient(90deg, var(--muted) 0 1px, transparent 1px calc((100% - 1px) / 19)) bottom / 100% 9px no-repeat;
+  /* logarithmic scale: ticks at 5, 10, 20, 50, 100, 200, 500, 1000 and 2000 km */
+  --tick: linear-gradient(var(--muted), var(--muted));
+  background:
+    var(--tick) 0 100%, var(--tick) 11.57% 100%, var(--tick) 23.14% 100%, var(--tick) 38.43% 100%,
+    var(--tick) 50% 100%, var(--tick) 61.57% 100%, var(--tick) 76.86% 100%, var(--tick) 88.43% 100%, var(--tick) 100% 100%;
+  background-size: 1px 9px; background-repeat: no-repeat;
 }
 .ruler input::-webkit-slider-thumb { -webkit-appearance: none; width: 3px; height: 34px; background: var(--fir-light); border-radius: 0; }
 .ruler input::-moz-range-thumb { width: 3px; height: 34px; background: var(--fir-light); border: 0; border-radius: 0; }
@@ -102,6 +106,13 @@ label, .label { display: block; font-weight: 600; margin-bottom: 8px; }
 .busy::after { content: ""; position: absolute; inset: 0; width: 35%; background: var(--fir-light); animation: sweep 1.1s ease-in-out infinite; }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 
+.end-marker { width: 16px; height: 16px; background: var(--fir-light); border: 3px solid var(--text); box-shadow: 0 0 0 2px var(--ground); }
+.field.code { font-size: 28px; letter-spacing: .35em; font-variant-numeric: tabular-nums; }
+.end { margin-top: 16px; }
+.end .linkbutton { margin-top: 6px; margin-right: 16px; text-decoration: underline; }
+.export { margin-top: 24px; }
+.export .actions { margin-top: 0; }
+.export .label { margin-bottom: 10px; }
 .start-marker { width: 18px; height: 18px; border-radius: 50%; background: var(--text); border: 5px solid var(--fir); box-shadow: 0 0 0 2px var(--ground); }
 .maplibregl-ctrl-group { background: var(--surface) !important; }
 .maplibregl-ctrl-group button + button { border-top-color: var(--line) !important; }

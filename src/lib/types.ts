@@ -31,10 +31,14 @@ export interface SavedRoute {
   duration_s: number;
   ascent_m: number | null;
   geometry: Coordinate[];
+  end_label: string | null;
+  end_lng: number | null;
+  end_lat: number | null;
   surfaces: Surfaces;
   created_at: string;
 }
 
 export const MIN_KM = 5;
-/** The hosted openrouteservice API caps round trips at 100 km. */
-export const MAX_KM = 100;
+export const MAX_KM = 2000;
+/** The hosted openrouteservice API caps its round trip feature at 100 km. */
+export const ROUND_TRIP_MAX_M = 100_000;
