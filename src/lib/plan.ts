@@ -34,3 +34,9 @@ export async function planRoute(
   }
   return { ...route, coordinates: simplify(route.coordinates, MAX_POINTS) };
 }
+
+/** The plain way from start to end, for showing its length before any detour is asked for. */
+export async function directRoute(router: Router, start: LngLat, end: LngLat): Promise<Route> {
+  const route = await router.through([start, end]);
+  return { ...route, coordinates: simplify(route.coordinates, MAX_POINTS) };
+}

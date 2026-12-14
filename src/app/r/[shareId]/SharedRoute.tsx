@@ -17,8 +17,9 @@ export default function SharedRoute({ route }: { route: SavedRoute }) {
   );
   return (
     <div className="app">
-      <div className="rail">
-        <TopBar />
+      <TopBar />
+      <div className="workspace open">
+        <aside className="rail">
         <section className="section">
           <h1>{route.name}</h1>
           <p className="hint" style={{ margin: "-12px 0 20px" }}>
@@ -36,10 +37,11 @@ export default function SharedRoute({ route }: { route: SavedRoute }) {
           </div>
           <ExportRoute name={route.name} coordinates={route.geometry} />
         </section>
+        </aside>
+        <main className="stage">
+          <RouteMap start={start} end={end} coordinates={route.geometry} />
+        </main>
       </div>
-      <main className="stage">
-        <RouteMap start={start} end={end} coordinates={route.geometry} />
-      </main>
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { accessToken, hasAccess, isPublicPath } from "@/lib/access";
 import { toCsv, toGpx } from "@/lib/export";
 import { detourWaypoints, distanceKm, loopWaypoints, simplify } from "@/lib/geo";
-import { planRoute, type Router } from "@/lib/plan";
+import { directRoute, planRoute, type Router } from "@/lib/plan";
 import type { LngLat, Route } from "@/lib/types";
 
 const BERN: LngLat = [7.447, 46.948];
@@ -38,6 +38,17 @@ describe("planRoute", () => {
     const result = await planRoute(router, BERN, CHUR, 20_000, 1);
     expect(router.through).toHaveBeenCalledTimes(1);
     expect(result.distanceM).toBeGreaterThan(150_000);
+  });
+});
+
+describe("directRoute", () => {
+  it("is the plain way from start to end, without a detour", async () => {
+    const router = fake();
+    const result = await directRoute(router, BERN, CHUR);
+    expect(router.through).toHaveBeenCalledTimes(1);
+    expect(router.through).toHaveBeenCalledWith([BERN, CHUR]);
+    expect(router.roundTrip).not.toHaveBeenCalled();
+    expect(result.distanceM).toBeCloseTo(distanceKm(BERN, CHUR) * 1300, 0);
   });
 });
 
