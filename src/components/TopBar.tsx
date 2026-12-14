@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/config";
-import { useUser } from "./useUser";
+import { useIsAdmin, useUser } from "./useUser";
 
 interface Props {
   /** On the planner page: toggles the planning panel. Elsewhere the link goes there. */
@@ -15,6 +15,7 @@ interface Props {
 
 export default function TopBar({ onPlan, planOpen = false }: Props) {
   const user = useUser();
+  const admin = useIsAdmin(user);
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
@@ -44,6 +45,7 @@ export default function TopBar({ onPlan, planOpen = false }: Props) {
   const links = (
     <>
       {user && <Link href="/routes">Saved routes</Link>}
+      {admin && <Link href="/admin">Admin</Link>}
       {user ? (
         <button type="button" className="linkbutton" onClick={signOut}>Sign out</button>
       ) : (

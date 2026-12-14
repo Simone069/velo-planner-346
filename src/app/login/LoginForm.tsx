@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { siteUrl } from "@/lib/supabase/config";
 
 export default function LoginForm({ linkFailed }: { linkFailed: boolean }) {
   const router = useRouter();
@@ -27,12 +28,15 @@ export default function LoginForm({ linkFailed }: { linkFailed: boolean }) {
         ? await auth.signInWithPassword({ email, password })
         : await auth.signUp({
             email, password,
-            options: { emailRedirectTo: `${window.location.origin}/auth/confirm` },
+            options: { emailRedirectTo: `${siteUrl || window.location.origin}/auth/confirm` },
           });
     setBusy(false);
     if (authError) return setError(authError.message);
     if (!data.session) return setMessage(`Check ${email} for a link to confirm your account.`);
-    router.push("/");
+    // Admins land on the admin page, everyone else on the planner.
+    const { data: profile } = await createClient()
+      .from("profiles").select("role").eq("id", data.session.user.id).maybeSingle();
+    router.push(profile?.role === "admin" ? "/admin" : "/");
     router.refresh();
   }
 
