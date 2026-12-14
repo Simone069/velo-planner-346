@@ -35,10 +35,12 @@ export default function SharedRoute({ route }: { route: SavedRoute }) {
             <CopyLink path={`/r/${route.share_id}`} />
             <Link className="button secondary" href="/">Plan your own</Link>
           </div>
-          <ExportRoute name={route.name} coordinates={route.geometry} />
         </section>
         </aside>
         <main className="stage">
+          <div className="stage-actions">
+            <ExportRoute name={route.name} coordinates={route.geometry} />
+          </div>
           <RouteMap start={start} end={end} coordinates={route.geometry} />
         </main>
       </div>

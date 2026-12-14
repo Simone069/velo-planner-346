@@ -219,6 +219,7 @@ export default function RouteMap({ start, end = null, coordinates, onPick }: Pro
       const bounds = new LngLatBounds();
       coordinates.forEach(([lng, lat]) => bounds.extend([lng, lat]));
       const padding = container.current!.clientWidth < 600 ? 36 : 72;
+      instance.resize(); // the panel may just have folded, which changes the map's size
       instance.fitBounds(bounds, { padding, duration: 700 });
     } else if (start) {
       instance.easeTo({ center: start, zoom: Math.max(instance.getZoom(), 12), duration: 600 });

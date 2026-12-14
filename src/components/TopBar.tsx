@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/config";
 import { useUser } from "./useUser";
@@ -15,12 +16,41 @@ interface Props {
 export default function TopBar({ onPlan, planOpen = false }: Props) {
   const user = useUser();
   const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !menu.current?.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [menuOpen]);
 
   async function signOut() {
     await createClient().auth.signOut();
     router.push("/");
     router.refresh();
   }
+
+  // The same links sit in the bar on wide screens and in a menu on phones.
+  const links = (
+    <>
+      {user && <Link href="/routes">Saved routes</Link>}
+      {user ? (
+        <button type="button" className="linkbutton" onClick={signOut}>Sign out</button>
+      ) : (
+        <Link href="/login">Sign in</Link>
+      )}
+    </>
+  );
 
   return (
     <header className="top">
@@ -38,12 +68,21 @@ export default function TopBar({ onPlan, planOpen = false }: Props) {
         )}
         {supabaseConfigured && (
           <>
-            {user && <Link href="/routes">Saved routes</Link>}
-            {user ? (
-              <button type="button" className="linkbutton" onClick={signOut}>Sign out</button>
-            ) : (
-              <Link href="/login">Sign in</Link>
-            )}
+            <div className="nav-links">{links}</div>
+            <div className="nav-menu" ref={menu}>
+              <button
+                type="button" className="menu-button" aria-label="Menu" aria-haspopup="menu"
+                aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+                  strokeLinecap="round" aria-hidden="true">
+                  <path d="M4 7h16M4 12h16M4 17h16" />
+                </svg>
+              </button>
+              {menuOpen && (
+                <div className="menu-sheet" role="menu" onClick={() => setMenuOpen(false)}>{links}</div>
+              )}
+            </div>
           </>
         )}
       </nav>
