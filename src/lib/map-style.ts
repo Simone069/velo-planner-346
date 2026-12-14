@@ -1,14 +1,15 @@
 import type { StyleSpecification } from "maplibre-gl";
 
 // A deliberately quiet dark style on OpenFreeMap's OpenMapTiles vector tiles:
-// land, water, woods, roads, bike paths and place names. No POIs, no buildings.
+// land, water, woods, roads, bike paths and place names. No POIs; buildings
+// only in the 3D view.
 const TILES = "https://tiles.openfreemap.org";
 const font = ["Noto Sans Regular"];
 const name = ["coalesce", ["get", "name:latin"], ["get", "name"]] as any;
 const width = (a: number, b: number) =>
   ["interpolate", ["exponential", 1.5], ["zoom"], 8, a, 18, b] as any;
 
-export const mapStyle: StyleSpecification = {
+const darkStyle = (buildings: boolean): StyleSpecification => ({
   version: 8,
   glyphs: `${TILES}/fonts/{fontstack}/{range}.pbf`,
   sources: {
@@ -45,6 +46,17 @@ export const mapStyle: StyleSpecification = {
       filter: ["==", ["get", "class"], "motorway"],
       paint: { "line-color": "#3d4440", "line-width": width(0.8, 16) },
     },
+    ...(buildings
+      ? [{
+          id: "buildings-3d", type: "fill-extrusion" as const, source: "omt", "source-layer": "building", minzoom: 14,
+          paint: {
+            "fill-extrusion-color": "#2e3531",
+            "fill-extrusion-height": ["coalesce", ["get", "render_height"], 6] as any,
+            "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0] as any,
+            "fill-extrusion-opacity": 0.85,
+          },
+        }]
+      : []),
     {
       id: "road-names", type: "symbol", source: "omt", "source-layer": "transportation_name", minzoom: 13,
       layout: { "symbol-placement": "line", "text-field": name, "text-font": font, "text-size": 11 },
@@ -60,4 +72,26 @@ export const mapStyle: StyleSpecification = {
       paint: { "text-color": "#a9b1ac", "text-halo-color": "#161a18", "text-halo-width": 1.5 },
     },
   ],
-};
+});
+
+export type MapViewId = "dark" | "light" | "standard" | "3d";
+
+export interface MapView {
+  id: MapViewId;
+  label: string;
+  style: StyleSpecification | string;
+  /** Camera tilt in degrees; the 3D view is also the only one that can be rotated. */
+  pitch: number;
+  /** Colour behind the preview swatch in the picker. */
+  swatch: string;
+}
+
+export const MAP_VIEWS: MapView[] = [
+  { id: "dark", label: "Dark", style: darkStyle(false), pitch: 0, swatch: "#161a18" },
+  { id: "light", label: "Light", style: `${TILES}/styles/positron`, pitch: 0, swatch: "#e9ece8" },
+  { id: "standard", label: "Standard", style: `${TILES}/styles/liberty`, pitch: 0, swatch: "#cfe3c4" },
+  { id: "3d", label: "3D", style: darkStyle(true), pitch: 60, swatch: "#2e3531" },
+];
+
+export const DEFAULT_VIEW: MapViewId = "dark";
+export const VIEW_STORAGE_KEY = "veloroute.mapview";

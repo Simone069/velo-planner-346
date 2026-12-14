@@ -1,5 +1,5 @@
 import { router, ServiceError } from "@/lib/ors";
-import { planRoute } from "@/lib/plan";
+import { directRoute, planRoute } from "@/lib/plan";
 import { rateLimited } from "@/lib/rate-limit";
 import { MAX_KM, MIN_KM } from "@/lib/types";
 
@@ -15,7 +15,22 @@ export async function POST(request: Request) {
   if (rateLimited(request, "route", 10)) return fail("Too many requests. Wait a minute and try again.", 429);
 
   const body = await request.json().catch(() => null);
-  const { lng, lat, end, distanceKm, seed } = body ?? {};
+  const { lng, lat, end, distanceKm, seed, direct } = body ?? {};
+
+  // The plain way between two points: its length is what the distance field shows.
+  if (direct === true) {
+    if (!isPoint(lng, lat) || end == null || !isPoint(end.lng, end.lat)) {
+      return fail("Choose a start and an end point.", 400);
+    }
+    try {
+      return Response.json({ route: await directRoute(router, [lng, lat], [end.lng, end.lat]) });
+    } catch (error) {
+      if (error instanceof ServiceError) return fail(error.message, error.status);
+      console.error(error);
+      return fail("The route could not be generated. Try again.", 500);
+    }
+  }
+
   const valid =
     isPoint(lng, lat) && (end == null || isPoint(end.lng, end.lat)) &&
     Number.isFinite(distanceKm) && distanceKm >= MIN_KM && distanceKm <= MAX_KM &&

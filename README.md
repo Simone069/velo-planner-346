@@ -1,6 +1,6 @@
 # Veloroute Planner
 
-Plan a cycling route of the length you want (5 to 2000 km) as a loop or to an end point, see it on a dark map, export it as GPX or CSV, save it and share it by link. The app is protected by a 6-digit access code.
+Plan a cycling route of the length you want (5 to 2000 km) as a loop or to an end point, see it on a map you can switch between dark, light, standard and 3D views, export it as GPX or CSV, save it and share it by link. The app is protected by a 6-digit access code.
 
 Next.js 16, TypeScript, MapLibre GL, Supabase, openrouteservice, OpenFreeMap.
 
@@ -58,7 +58,7 @@ npm run build
 - Loops up to 100 km use the openrouteservice round trip feature. Longer loops, and routes with an end point, are built from waypoints the app places itself. The server corrects the requested length up to 4 times and keeps the closest result.
 - The access code is checked for every page and API call except shared route links (`/r/…`) and email confirmation. Changing the code signs everyone out.
 - Routes are readable only by their owner. A share link calls `get_shared_route`, which returns the single route with that unguessable id, so saved routes cannot be listed by others.
-- The map style is defined in `src/lib/map-style.ts`.
+- The map views (Dark, Light, Standard, 3D) are defined in `src/lib/map-style.ts`; the picker is at the bottom right of the map.
 
 ## Limits
 
