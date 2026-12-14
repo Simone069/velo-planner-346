@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { distanceNote } from "@/lib/format";
+import { distanceNote, formatDuration, formatKm } from "@/lib/format";
 import { distanceKm } from "@/lib/geo";
 import { createClient } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/config";
@@ -63,6 +63,8 @@ const latestLabel = (shown: Start, now: Start | null) =>
 export default function Planner() {
   const user = useUser();
   const [open, setOpen] = useState(false);
+  // On phones the panel sits under the map: open, or folded down to one line so the map stays in view.
+  const [sheet, setSheet] = useState<"full" | "peek">("full");
   const [start, setStart] = useState<Start | null>(null);
   const [end, setEnd] = useState<Start | null>(null);
   const [endOpen, setEndOpen] = useState(false);
@@ -81,6 +83,7 @@ export default function Planner() {
   const picked = useRef(0);
   const shown = useRef<Route | null>(null);
   const generatedKey = useRef("");
+  const hadRoute = useRef(false);
 
   shown.current = result?.route ?? null;
   const distance = Number(km);
@@ -117,6 +120,12 @@ export default function Planner() {
       else localStorage.removeItem(DRAFT);
     } catch {}
   }, [result, savedPath, restored]);
+
+  // The first route after a new start or end folds the panel down, so the route is the first thing seen.
+  useEffect(() => {
+    if (result && !hadRoute.current) setSheet("peek");
+    hadRoute.current = Boolean(result);
+  }, [result]);
 
   // A restored "saved" route may have been deleted, or belong to a signed-out user.
   useEffect(() => {
@@ -168,6 +177,7 @@ export default function Planner() {
     const change = which === "end" ? changeEnd : changeStart;
     const setPoint = which === "end" ? setEnd : setStart;
     const label = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    setSheet("peek"); // the map was tapped, so it should be in view
     change({ lng, lat, label });
     const id = picked.current;
     try {
@@ -274,11 +284,48 @@ export default function Planner() {
 
   return (
     <div className="app">
-      <TopBar onPlan={() => setOpen(!open)} planOpen={open} />
+      <TopBar
+        planOpen={open}
+        onPlan={() => {
+          setSheet("full");
+          setOpen(!open);
+        }}
+      />
       <div className={`workspace${open ? " open" : ""}`}>
         {open && (
-          <aside className="rail" id="planner-rail" aria-label="Route planner">
+          <aside className="rail" id="planner-rail" aria-label="Route planner" data-sheet={sheet}>
+            <div className="rail-head">
+              <h2 className="only-desktop">Plan route</h2>
+              <button
+                type="button" className="rail-toggle only-mobile" aria-expanded={sheet === "full"}
+                aria-controls="planner-body" onClick={() => setSheet(sheet === "full" ? "peek" : "full")}
+              >
+                <span className="rail-summary">
+                  {result ? (
+                    <>
+                      <strong>{formatKm(result.route.distanceM)} km</strong>
+                      <span>{formatDuration(result.route.durationS)}</span>
+                    </>
+                  ) : (
+                    <strong>Plan route</strong>
+                  )}
+                </span>
+                <span className="rail-hint">{sheet === "full" ? "Show map" : "Edit route"}</span>
+                <svg className="chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+              <button type="button" className="rail-close" aria-label="Close planner" onClick={() => setOpen(false)}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+                  strokeLinecap="round" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </div>
+            <div className="rail-body" id="planner-body">
             <form className="section" onSubmit={another}>
+              <h3 className="section-title">Route</h3>
               <PlaceSearch
                 id="start" label={end ? "Start" : "Start and finish"} placeholder="Search an address or place"
                 hint={mapSets === "start" ? "Or click anywhere on the map." : ""} value={start} onSelect={changeStart}
@@ -302,7 +349,8 @@ export default function Planner() {
                 )}
               </div>
               <div style={{ marginTop: 24 }}>
-                <label htmlFor="km">Distance</label>
+                <h3 className="section-title">Distance</h3>
+                <label htmlFor="km" className="visually-hidden">Distance in kilometres</label>
                 <div className="distance-row">
                   <input
                     id="km" className="distance-input" type="number" inputMode="numeric"
@@ -329,6 +377,7 @@ export default function Planner() {
 
             {result && (
               <section className="section" aria-live="polite">
+                <h3 className="section-title">Your route</h3>
                 <RouteStats route={result.route} />
                 <p className="hint">
                   {result.direct
@@ -339,10 +388,6 @@ export default function Planner() {
                 {result.end && !result.direct && result.route.distanceM > result.targetM * 1.05 && (
                   <p className="hint">The end point is too far away for a shorter ride.</p>
                 )}
-                <ExportRoute
-                  name={routeName(result.route.distanceM, result.start, result.end)}
-                  coordinates={result.route.coordinates}
-                />
 
                 {savedPath ? (
                   <>
@@ -370,11 +415,20 @@ export default function Planner() {
                 )}
               </section>
             )}
+            </div>
           </aside>
         )}
 
         <main className="stage">
           {busy && <div className="busy" role="progressbar" aria-label="Generating route" />}
+          {result && (
+            <div className="stage-actions">
+              <ExportRoute
+                name={routeName(result.route.distanceM, result.start, result.end)}
+                coordinates={result.route.coordinates}
+              />
+            </div>
+          )}
           <RouteMap
             start={start ? [start.lng, start.lat] : null}
             end={end ? [end.lng, end.lat] : null}

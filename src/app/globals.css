@@ -27,7 +27,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .stage { position: relative; min-width: 0; min-height: 0; }
 .map { position: absolute !important; inset: 0; }
 
-.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--ground); }
+.top { position: relative; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--ground); }
 .wordmark { font-weight: 800; font-stretch: 125%; font-size: 18px; text-decoration: none; letter-spacing: -0.01em; }
 .top nav { display: flex; align-items: center; gap: 18px; color: var(--muted); font-size: 14px; }
 .top nav a, .linkbutton { text-decoration: none; }
@@ -36,6 +36,41 @@ a { color: inherit; text-underline-offset: 3px; }
 .navbutton { display: inline-flex; align-items: center; padding: 7px 14px; border: 1px solid var(--fir); border-radius: 4px; background: var(--fir); color: var(--text) !important; font-weight: 650; cursor: pointer; text-decoration: none; transition: background-color .15s; }
 .navbutton:hover { background: var(--fir-hover); }
 .navbutton.active { background: none; border-color: var(--fir-light); }
+.nav-links { display: flex; align-items: center; gap: 18px; }
+.nav-menu { display: none; position: relative; }
+.menu-button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; background: none; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.menu-sheet { position: absolute; top: calc(100% + 8px); right: 0; min-width: 210px; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 12px 28px rgb(0 0 0 / .45); overflow: hidden; }
+.top .menu-sheet > * { display: block; width: 100%; padding: 14px 16px; text-align: left; color: var(--text); font-size: 15px; text-decoration: none; }
+.top .menu-sheet > * + * { border-top: 1px solid var(--line); }
+.top .menu-sheet > *:hover { background: var(--line); color: var(--text); }
+
+/* The planning panel: a head that always says where you are, then the body */
+.rail-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 10px 14px 10px 28px; background: var(--ground); border-bottom: 1px solid var(--line); }
+.rail-head h2 { flex: 1; font-size: 15px; font-weight: 700; }
+.rail-close { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; background: none; border: 0; border-radius: 4px; color: var(--muted); cursor: pointer; }
+.rail-close:hover { color: var(--text); background: var(--surface); }
+.rail-toggle { flex: 1; align-items: center; gap: 12px; min-height: 44px; padding: 0 0 0 2px; background: none; border: 0; text-align: left; cursor: pointer; }
+.rail-summary { display: flex; align-items: baseline; gap: 10px; }
+.rail-summary strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.rail-summary span { color: var(--muted); }
+.rail-hint { margin-left: auto; color: var(--muted); font-size: 13px; }
+.rail-toggle[aria-expanded="false"] .chevron { transform: rotate(180deg); }
+.section-title { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.only-mobile { display: none; }
+
+/* Export: one button in the top right corner of the map, there whenever a route is */
+.stage-actions { position: absolute; top: 10px; right: 10px; z-index: 3; }
+.export-box { position: relative; display: flex; flex-direction: column; align-items: flex-end; }
+.export-button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; background: var(--fir); border: 1px solid var(--fir); border-radius: 4px; cursor: pointer; font-weight: 650; box-shadow: 0 2px 8px rgb(0 0 0 / .35); }
+.export-button:hover { background: var(--fir-hover); }
+.export-menu { position: absolute; top: calc(100% + 6px); right: 0; width: min(310px, calc(100vw - 20px)); background: var(--surface); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 12px 28px rgb(0 0 0 / .45); overflow: hidden; }
+.export-menu button { display: block; width: 100%; padding: 12px 14px; background: none; border: 0; text-align: left; cursor: pointer; }
+.export-menu button:hover, .export-menu a:hover { background: var(--line); }
+.export-menu strong { display: block; }
+.export-menu button span { display: block; color: var(--muted); font-size: 13px; }
+.export-menu a { display: block; padding: 12px 14px; border-top: 1px solid var(--line); color: var(--muted); text-decoration: none; font-size: 14px; }
+.maplibregl-ctrl-top-right { top: 52px !important; }
 
 .section { padding: 24px 28px; border-bottom: 1px solid var(--line); }
 
@@ -133,7 +168,7 @@ label, .label { display: block; font-weight: 600; margin-bottom: 8px; }
 .view-menu button:hover { background: var(--line); }
 .view-menu button[aria-checked="true"] { background: var(--fir); }
 .view-menu i { width: 18px; height: 18px; flex: none; border-radius: 3px; border: 1px solid var(--muted); }
-.map-error { position: absolute; top: 16px; left: 16px; right: 64px; background: var(--surface); border: 1px solid var(--line); padding: 10px 12px; z-index: 2; }
+.map-error { position: absolute; bottom: 40px; left: 10px; right: 150px; background: var(--surface); border: 1px solid var(--line); padding: 10px 12px; z-index: 2; }
 
 /* Pages without a map */
 .page { max-width: 720px; margin: 0 auto; }
@@ -149,14 +184,30 @@ h1 { font-size: 28px; font-stretch: 118%; line-height: 1.15; margin-bottom: 20px
 .route-actions { display: flex; gap: 14px; font-size: 14px; }
 
 @media (max-width: 760px) {
-  /* The rail becomes a sheet over the lower part of the map. */
-  .workspace.open { grid-template-columns: minmax(0, 1fr); }
-  .rail { position: absolute; inset: auto 0 0; z-index: 4; max-height: 62%; border-right: 0; border-top: 1px solid var(--line); box-shadow: 0 -12px 28px rgb(0 0 0 / .45); }
-  .top { padding-inline: 16px; }
+  .only-desktop { display: none; }
+  .only-mobile { display: flex; }
+  /* The panel sits under the map instead of over it, so the map's buttons stay in reach. */
+  .workspace.open { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .workspace.open .stage { grid-row: 1; }
+  .workspace.open .rail { grid-row: 2; max-height: 62dvh; border-right: 0; border-top: 1px solid var(--line); box-shadow: 0 -10px 24px rgb(0 0 0 / .35); padding-bottom: env(safe-area-inset-bottom); }
+  .rail-head { padding: 4px 8px 4px 16px; }
+  .rail[data-sheet="peek"] .rail-body { display: none; }
+  .rail[data-sheet="peek"] .rail-head { border-bottom: 0; }
+  .nav-links { display: none; }
+  .nav-menu { display: block; }
+  .top { padding: 8px 12px 8px 16px; }
+  .top nav { gap: 10px; }
+  .navbutton { min-height: 40px; }
   .section { padding-inline: 16px; padding-block: 18px; }
-  .distance-input { font-size: 68px; }
+  .distance-input { font-size: 64px; }
+  .linkbutton, .end .linkbutton { min-height: 44px; padding-block: 10px; }
+  .view-button, .view-menu button { min-height: 44px; }
   .route-list li { grid-template-columns: 5rem 1fr; }
   .route-actions { grid-column: 2; }
+}
+/* Fingers zoom the map; the zoom buttons are only for mice. */
+@media (pointer: coarse) {
+  .maplibregl-ctrl-top-right { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::after { animation: none !important; transition: none !important; }

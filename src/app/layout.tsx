@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: "Cycling routes of the length you want, from wherever you start.",
 };
 
-export const viewport: Viewport = { themeColor: "#131614", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#131614", colorScheme: "dark", viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
