@@ -1,0 +1,40 @@
+export type LngLat = [number, number];
+/** [lng, lat] or [lng, lat, elevation in metres] */
+export type Coordinate = number[];
+
+export type SurfaceKey = "cycleway" | "path" | "street" | "road" | "mainRoad" | "other";
+export type Surfaces = Partial<Record<SurfaceKey, number>>;
+
+export interface Start {
+  lng: number;
+  lat: number;
+  label: string;
+}
+
+export interface Route {
+  coordinates: Coordinate[];
+  distanceM: number;
+  durationS: number;
+  ascentM: number | null;
+  surfaces: Surfaces;
+}
+
+export interface SavedRoute {
+  id: string;
+  share_id: string;
+  name: string;
+  start_label: string;
+  start_lng: number;
+  start_lat: number;
+  target_distance_m: number;
+  distance_m: number;
+  duration_s: number;
+  ascent_m: number | null;
+  geometry: Coordinate[];
+  surfaces: Surfaces;
+  created_at: string;
+}
+
+export const MIN_KM = 5;
+/** The hosted openrouteservice API caps round trips at 100 km. */
+export const MAX_KM = 100;
