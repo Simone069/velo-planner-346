@@ -27,7 +27,7 @@ function arrowImage(): ImageData {
   canvas.width = canvas.height = 48;
   const c = canvas.getContext("2d")!;
   c.lineCap = c.lineJoin = "round";
-  for (const [color, width] of [["#07100b", 15], ["#ffffff", 7]] as const) {
+  for (const [color, width] of [["#07100b", 9], ["#ffffff", 3.5]] as const) {
     c.strokeStyle = color;
     c.lineWidth = width;
     c.beginPath();
