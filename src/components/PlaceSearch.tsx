@@ -8,11 +8,13 @@ interface Props {
   label: string;
   placeholder: string;
   hint: string;
+  /** Keep the label for screen readers only, when the caller shows its own. */
+  hideLabel?: boolean;
   value: Start | null;
   onSelect: (place: Start) => void;
 }
 
-export default function PlaceSearch({ id, label, placeholder, hint, value, onSelect }: Props) {
+export default function PlaceSearch({ id, label, placeholder, hint, hideLabel = false, value, onSelect }: Props) {
   const [text, setText] = useState("");
   const [typing, setTyping] = useState(false);
   const [places, setPlaces] = useState<Start[]>([]);
@@ -77,7 +79,7 @@ export default function PlaceSearch({ id, label, placeholder, hint, value, onSel
   const open = typing && places.length > 0;
   return (
     <div className="search" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setTyping(false)}>
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} className={hideLabel ? "visually-hidden" : undefined}>{label}</label>
       <input
         id={id} className="field" value={text} placeholder={placeholder}
         autoComplete="off" role="combobox" aria-expanded={open} aria-controls={`${id}-places`} aria-autocomplete="list"

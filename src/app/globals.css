@@ -55,6 +55,42 @@ a { color: inherit; text-underline-offset: 3px; }
 .rail-summary span { color: var(--muted); }
 .rail-hint { margin-left: auto; color: var(--muted); font-size: 13px; }
 .rail-toggle[aria-expanded="false"] .chevron { transform: rotate(180deg); }
+/* The points of the route: start, any number of stops, end */
+.points { list-style: none; }
+.point { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 10px; align-items: start; padding-bottom: 12px; }
+.point::before { content: ""; position: absolute; left: 13px; top: 34px; bottom: -4px; width: 2px; background: var(--line); }
+.point:last-child::before { display: none; }
+.point-marker { margin-top: 38px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface); border: 2px solid var(--fir-light); font-size: 12px; font-weight: 700; z-index: 1; }
+.point.start .point-marker { background: var(--fir-light); color: var(--ground); }
+.point.end .point-marker { background: var(--text); color: var(--ground); border-color: var(--text); }
+.point.picking .point-marker { box-shadow: 0 0 0 3px var(--fir); }
+.point-main { min-width: 0; }
+.point .hint:empty { display: none; }
+.point.picking .hint { color: var(--fir-light); }
+.point-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; }
+.point-label { font-weight: 600; }
+.point-actions { display: flex; gap: 2px; }
+.icon-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; background: none; border: 1px solid transparent; border-radius: 4px; color: var(--muted); cursor: pointer; }
+.icon-button:hover:not(:disabled) { color: var(--text); background: var(--surface); }
+.icon-button[aria-pressed="true"] { color: var(--text); background: var(--fir); }
+.icon-button:disabled { opacity: .3; cursor: default; }
+.add-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 14px; background: none; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 14px; }
+.chip:hover:not(:disabled) { border-color: var(--fir-light); background: var(--surface); }
+.chip:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Climbing: a few clear choices, or a number */
+.climb { margin-top: 24px; }
+.segmented { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.segmented button { min-height: 40px; padding: 6px 4px; background: none; border: 0; cursor: pointer; font-weight: 600; font-size: 14px; }
+.segmented button + button { border-left: 1px solid var(--line); }
+.segmented button:hover { background: var(--surface); }
+.segmented button[aria-pressed="true"] { background: var(--fir); }
+.climb-custom { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.climb-custom label { margin: 0; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.climb-custom .field { width: 6.5rem; }
+.climb-custom .unit { color: var(--muted); font-size: 15px; }
+.stage.picking .map canvas { cursor: crosshair !important; }
 .section-title { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .only-mobile { display: none; }
@@ -148,11 +184,10 @@ label, .label { display: block; font-weight: 600; margin-bottom: 8px; }
 
 .end-marker { width: 16px; height: 16px; background: var(--fir-light); border: 3px solid var(--text); box-shadow: 0 0 0 2px var(--ground); }
 .field.code { font-size: 28px; letter-spacing: .35em; font-variant-numeric: tabular-nums; }
-.end { margin-top: 16px; }
-.end .linkbutton { margin-top: 6px; margin-right: 16px; text-decoration: underline; }
 .export { margin-top: 24px; }
 .export .actions { margin-top: 0; }
 .export .label { margin-bottom: 10px; }
+.stop-marker { width: 24px; height: 24px; border-radius: 50%; background: var(--fir); color: var(--text); border: 2px solid var(--text); box-shadow: 0 0 0 2px var(--ground); display: grid; place-items: center; font-size: 12px; font-weight: 700; }
 .start-marker { width: 18px; height: 18px; border-radius: 50%; background: var(--text); border: 5px solid var(--fir); box-shadow: 0 0 0 2px var(--ground); }
 .maplibregl-ctrl-group { background: var(--surface) !important; }
 .maplibregl-ctrl-group button + button { border-top-color: var(--line) !important; }
@@ -213,7 +248,9 @@ h1 { font-size: 28px; font-stretch: 118%; line-height: 1.15; margin-bottom: 20px
   .navbutton { min-height: 40px; }
   .section { padding-inline: 16px; padding-block: 18px; }
   .distance-input { font-size: 64px; }
-  .linkbutton, .end .linkbutton { min-height: 44px; padding-block: 10px; }
+  .linkbutton { min-height: 44px; padding-block: 10px; }
+  .icon-button { width: 44px; height: 44px; }
+  .chip, .segmented button { min-height: 44px; }
   .view-button, .view-menu button { min-height: 44px; }
   .route-list li { grid-template-columns: 5rem 1fr; }
   .admin-list li, .admin-log li { grid-template-columns: 1fr; }

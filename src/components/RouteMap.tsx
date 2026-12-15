@@ -11,6 +11,8 @@ import type { Coordinate, LngLat } from "@/lib/types";
 interface Props {
   start: LngLat | null;
   end?: LngLat | null;
+  /** Stops in list order; empty rows are null. They are numbered like the list. */
+  stops?: (LngLat | null)[];
   coordinates: Coordinate[] | null;
   onPick?: (point: LngLat) => void;
 }
@@ -73,12 +75,13 @@ function tilesLoaded(instance: MapLibre) {
   }
 }
 
-export default function RouteMap({ start, end = null, coordinates, onPick }: Props) {
+export default function RouteMap({ start, end = null, stops = [], coordinates, onPick }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const switcher = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const marker = useRef<Marker | null>(null);
   const endMarker = useRef<Marker | null>(null);
+  const stopMarkers = useRef<Marker[]>([]);
   const pick = useRef(onPick);
   const shownLine = useRef(coordinates);
   const appliedView = useRef<MapViewId | null>(null);
@@ -162,6 +165,7 @@ export default function RouteMap({ start, end = null, coordinates, onPick }: Pro
       map.current = null;
       marker.current = null;
       endMarker.current = null;
+      stopMarkers.current = [];
       setReady(false);
     };
   }, []);
@@ -223,6 +227,22 @@ export default function RouteMap({ start, end = null, coordinates, onPick }: Pro
     element.title = "Finish";
     endMarker.current = new Marker({ element }).setLngLat(end).addTo(map.current);
   }, [end?.[0], end?.[1], ready]);
+
+  const stopsKey = stops.map((p) => (p ? p.join(",") : "-")).join("|");
+  useEffect(() => {
+    stopMarkers.current.forEach((m) => m.remove());
+    stopMarkers.current = [];
+    const instance = map.current;
+    if (!instance) return;
+    stops.forEach((point, i) => {
+      if (!point) return;
+      const element = document.createElement("div");
+      element.className = "stop-marker";
+      element.textContent = String(i + 1);
+      element.title = `Stop ${i + 1}`;
+      stopMarkers.current.push(new Marker({ element }).setLngLat(point).addTo(instance));
+    });
+  }, [stopsKey, ready]);
 
   useEffect(() => {
     if (!map.current || !ready) return;

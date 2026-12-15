@@ -48,6 +48,46 @@ describe("planRoute", () => {
   });
 });
 
+describe("stops", () => {
+  const A: LngLat = [8.0, 47.0];
+  const B: LngLat = [8.6, 47.4];
+  const C: LngLat = [9.2, 47.1];
+
+  it("rides through every stop in order, without a detour when the target is short", async () => {
+    const router = fake();
+    await planRoute(router, BERN, CHUR, 10_000, 1, { stops: [A, B, C] });
+    expect(router.through).toHaveBeenCalledTimes(1);
+    expect(router.through).toHaveBeenCalledWith([BERN, A, B, C, CHUR]);
+  });
+
+  it("returns to the start after the last stop when there is no end point", async () => {
+    const router = fake();
+    await planRoute(router, BERN, null, 10_000, 1, { stops: [A, B] });
+    expect(router.through).toHaveBeenCalledWith([BERN, A, B, BERN]);
+  });
+
+  it("adds a detour to the longest leg and keeps all stops", async () => {
+    const router = fake();
+    const result = await planRoute(router, BERN, CHUR, 400_000, 1, { stops: [A, B] });
+    for (const [call] of (router.through as ReturnType<typeof vi.fn>).mock.calls.slice(1)) {
+      const points = call as LngLat[];
+      for (const stop of [A, B]) expect(points).toContainEqual(stop);
+      expect(points[0]).toEqual(BERN);
+      expect(points.at(-1)).toEqual(CHUR);
+      // order of the stops is kept
+      expect(points.indexOf(A)).toBeLessThan(points.indexOf(B));
+    }
+    expect(Math.abs(result.distanceM - 400_000)).toBeLessThan(400_000 * 0.08);
+  });
+
+  it("shows the plain way through the stops for the distance field", async () => {
+    const router = fake();
+    const result = await directRoute(router, BERN, null, [A, B]);
+    expect(router.through).toHaveBeenCalledWith([BERN, A, B, BERN]);
+    expect(result.distanceM).toBeGreaterThan(0);
+  });
+});
+
 describe("directRoute", () => {
   it("is the plain way from start to end, without a detour", async () => {
     const router = fake();

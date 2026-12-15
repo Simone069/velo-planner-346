@@ -27,6 +27,36 @@ describe("generateBest", () => {
   });
 });
 
+describe("generateBest with a climbing wish", () => {
+  // Every direction climbs differently: seed 1 is flat, 3 is hilly, 5 is mountainous.
+  const climbing = (m: number): Route => ({ ...route(50_000), ascentM: m });
+  const bySeed = vi.fn(async (_length: number, seed: number) => climbing(seed === 1 ? 100 : seed === 3 ? 800 : 2000));
+
+  it("tries more directions and picks the one whose climb fits", async () => {
+    bySeed.mockClear();
+    const hilly = await generateBest(50_000, 1, bySeed, { ascentM: 800 });
+    expect(bySeed).toHaveBeenCalledTimes(5);
+    expect(hilly.ascentM).toBe(800);
+    const flat = await generateBest(50_000, 1, bySeed, { ascentM: 100 });
+    expect(flat.ascentM).toBe(100);
+    const mountain = await generateBest(50_000, 1, bySeed, { ascentM: 2000 });
+    expect(mountain.ascentM).toBe(2000);
+  });
+
+  it("does not let the climb win over the length", async () => {
+    const fetch = vi.fn(async (_l: number, seed: number) =>
+      seed === 2 ? { ...route(80_000), ascentM: 800 } : { ...route(50_000), ascentM: 100 });
+    const result = await generateBest(50_000, 1, fetch, { ascentM: 800 });
+    expect(result.distanceM).toBe(50_000);
+  });
+
+  it("ignores the climb when the service gives none", async () => {
+    const fetch = vi.fn(async () => route(50_000));
+    await generateBest(50_000, 1, fetch, { ascentM: 800 });
+    expect(fetch).toHaveBeenCalledTimes(5);
+  });
+});
+
 describe("removeDetours", () => {
   const line = (points: number[][]): Route => ({ ...route(10_000), coordinates: points });
 
