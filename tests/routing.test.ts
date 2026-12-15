@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { distanceNote, formatDuration } from "@/lib/format";
-import { generateClosest } from "@/lib/generate";
+import { messiness, removeDetours } from "@/lib/clean";
+import { generateBest } from "@/lib/generate";
 import { parseRoute } from "@/lib/parse-ors";
 import type { Route } from "@/lib/types";
 
@@ -8,30 +9,46 @@ const route = (distanceM: number): Route => ({
   coordinates: [[0, 0], [1, 1]], distanceM, durationS: 60, ascentM: null, surfaces: {},
 });
 
-describe("generateClosest", () => {
-  it("stops as soon as a route is within 5 percent", async () => {
+describe("generateBest", () => {
+  it("tries three directions and stops when one already fits", async () => {
     const fetch = vi.fn(async () => route(51_000));
-    await generateClosest(50_000, 1, fetch);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    await generateBest(50_000, 1, fetch);
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
-  it("shortens the request when the service overshoots", async () => {
+  it("corrects the requested length when the service overshoots", async () => {
     const fetch = vi.fn(async (length: number) => route(length * 1.3));
-    const result = await generateClosest(50_000, 1, fetch);
+    const result = await generateBest(50_000, 1, fetch);
     expect(Math.abs(result.distanceM - 50_000)).toBeLessThanOrEqual(2_500);
   });
 
-  it("keeps the closest attempt and never asks for more than 100 km", async () => {
-    const lengths = [70_000, 92_000, 60_000, 80_000];
-    const fetch = vi.fn(async (_length: number) => route(lengths[fetch.mock.calls.length - 1]));
-    expect((await generateClosest(100_000, 1, fetch, 100_000)).distanceM).toBe(92_000);
-    expect(Math.max(...fetch.mock.calls.map(([l]) => l))).toBeLessThanOrEqual(100_000);
+  it("reports the error when every direction fails", async () => {
+    await expect(generateBest(50_000, 1, async () => { throw new Error("quota"); })).rejects.toThrow("quota");
+  });
+});
+
+describe("removeDetours", () => {
+  const line = (points: number[][]): Route => ({ ...route(10_000), coordinates: points });
+
+  it("cuts a dead-end spur and a small loop but keeps the round trip", () => {
+    const square = [[7, 46], [7.1, 46], [7.1, 46.1], [7, 46.1], [7, 46]];
+    const messy = [
+      [7, 46], [7.05, 46], [7.05, 45.99], [7.05, 46], // spur
+      [7.1, 46], [7.1, 46.05], [7.11, 46.05], [7.11, 46.06], [7.1, 46.05], // small loop
+      [7.1, 46.1], [7, 46.1], [7, 46],
+    ];
+    const result = removeDetours(line(messy));
+    expect(result.coordinates).toEqual([square[0], [7.05, 46], square[1], [7.1, 46.05], ...square.slice(2)]);
+    expect(result.distanceM).toBeLessThan(10_000);
+    expect(messiness(result.coordinates)).toBeLessThan(messiness(messy));
   });
 
-  it("does not retry fatal errors", async () => {
-    const fetch = vi.fn(async () => { throw Object.assign(new Error("quota"), { fatal: true }); });
-    await expect(generateClosest(50_000, 1, fetch)).rejects.toThrow("quota");
-    expect(fetch).toHaveBeenCalledTimes(1);
+  it("recounts the way types of what is left", () => {
+    const result = removeDetours({
+      ...line([[7, 46], [7.1, 46], [7.1, 45.99], [7.1, 46], [7.2, 46]]),
+      ways: [[0, 1, "cycleway"], [1, 3, "path"], [3, 4, "road"]],
+    });
+    expect(Object.keys(result.surfaces).sort()).toEqual(["cycleway", "road"]);
   });
 });
 

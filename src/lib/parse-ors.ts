@@ -23,8 +23,12 @@ export function parseRoute(data: any): Route {
     const key = WAY_TYPES[item.value] ?? "other";
     surfaces[key] = Math.round((surfaces[key] ?? 0) + item.distance);
   }
+  const ways: Route["ways"] = (feature.properties.extras?.waytypes?.values ?? []).map(
+    ([from, to, id]: number[]) => [from, to, WAY_TYPES[id] ?? "other"],
+  );
   const ascent = feature.properties.ascent;
   return {
+    ways,
     coordinates,
     distanceM: Math.round(summary.distance),
     durationS: Math.round(summary.duration),

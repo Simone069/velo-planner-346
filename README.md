@@ -67,7 +67,7 @@ npm run build
 
 ## How it works
 
-- Loops up to 100 km use the openrouteservice round trip feature. Longer loops, and routes with an end point, are built from waypoints the app places itself. The server corrects the requested length up to 4 times and keeps the closest result.
+- Loops and detours are built from a few waypoints the app places itself. The server tries three directions, cuts dead-end spurs and small loops, keeps the tidiest shape and corrects its length up to 3 times (up to 6 requests per route). If no waypoint route works for a loop up to 100 km, it uses the openrouteservice round trip feature.
 - The access code is checked for every page and API call except shared route links (`/r/…`) and email confirmation. Changing the code signs everyone out.
 - Accounts use Supabase Auth (passwords are hashed there, never in this app). Roles and the sign-in log live in `public.profiles` and `public.login_events`. The role is read from that table, not from token metadata a user could edit. Row level security lets only admins read everyone's profile and the log, and lets them change only the `role` column of other people (never their own, so the last admin cannot lock everyone out). A database trigger writes the log on every sign-in, so a client cannot fake or skip it. The Admin page answers 404 for everyone who is not an admin.
 - Routes are readable only by their owner. A share link calls `get_shared_route`, which returns the single route with that unguessable id, so saved routes cannot be listed by others.

@@ -18,14 +18,21 @@ const fake = (): Router => ({
 });
 
 describe("planRoute", () => {
-  it("uses the round trip feature only up to 100 km", async () => {
-    const short = fake();
-    await planRoute(short, BERN, null, 80_000, 1);
-    expect(short.roundTrip).toHaveBeenCalled();
-    const long = fake();
-    const result = await planRoute(long, BERN, null, 2_000_000, 1);
-    expect(long.roundTrip).not.toHaveBeenCalled();
-    expect(Math.abs(result.distanceM - 2_000_000)).toBeLessThan(100_000);
+  it("plans loops of any length from its own waypoints", async () => {
+    for (const target of [40_000, 2_000_000]) {
+      const router = fake();
+      const result = await planRoute(router, BERN, null, target, 1);
+      expect(router.roundTrip).not.toHaveBeenCalled();
+      expect(Math.abs(result.distanceM - target)).toBeLessThan(target * 0.05);
+    }
+  });
+
+  it("falls back to the service's own loop when no waypoint route works", async () => {
+    const router = fake();
+    router.through = vi.fn(async () => {
+      throw new Error("unroutable");
+    });
+    expect((await planRoute(router, BERN, null, 40_000, 1)).distanceM).toBe(40_000);
   });
 
   it("detours to reach the distance on the way to an end point", async () => {
@@ -63,8 +70,8 @@ describe("waypoints", () => {
 
   it("rides a loop, not a spike, when the end is near the start", () => {
     const way = detourWaypoints(BERN, [7.44, 46.95], 200_000, 1);
-    expect(way).toHaveLength(7);
-    expect(distanceKm(way[2], way[4])).toBeGreaterThan(20);
+    expect(way).toHaveLength(5);
+    expect(distanceKm(way[1], way[3])).toBeGreaterThan(20);
   });
 
   it("simplifies long lines to the point budget, keeping the ends", () => {

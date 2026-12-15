@@ -27,8 +27,10 @@ export function loopWaypoints(start: LngLat, lengthM: number, seed: number): Lng
   const bearing = ((seed * 137) % 360) * (Math.PI / 180);
   const center = move(start, radius * Math.sin(bearing), radius * Math.cos(bearing));
   const turn = seed % 2 ? 1 : -1;
-  const vias = [1, 2, 3, 4, 5].map((i) => {
-    const angle = bearing + Math.PI + turn * (i / 6) * 2 * Math.PI;
+  // Few waypoints make a round, calm loop; very long ones need more to keep their shape.
+  const count = lengthM > 300_000 ? 5 : 3;
+  const vias = Array.from({ length: count }, (_, i) => {
+    const angle = bearing + Math.PI + turn * ((i + 1) / (count + 1)) * 2 * Math.PI;
     return move(center, radius * Math.sin(angle), radius * Math.cos(angle));
   });
   return [start, ...vias, start];

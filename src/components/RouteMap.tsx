@@ -21,6 +21,24 @@ const line = (coordinates: Coordinate[]) => ({
   geometry: { type: "LineString" as const, coordinates },
 });
 
+/** A white chevron with a dark edge, pointing along the line. */
+function arrowImage(): ImageData {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 48;
+  const c = canvas.getContext("2d")!;
+  c.lineCap = c.lineJoin = "round";
+  for (const [color, width] of [["#07100b", 15], ["#ffffff", 7]] as const) {
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.beginPath();
+    c.moveTo(17, 11);
+    c.lineTo(32, 24);
+    c.lineTo(17, 37);
+    c.stroke();
+  }
+  return c.getImageData(0, 0, 48, 48);
+}
+
 const viewById = (id: string | null | undefined): MapView =>
   MAP_VIEWS.find((v) => v.id === id) ?? MAP_VIEWS.find((v) => v.id === DEFAULT_VIEW)!;
 
@@ -123,14 +141,14 @@ export default function RouteMap({ start, end = null, coordinates, onPick }: Pro
         instance.addSource("route", { type: "geojson", data: line(shownLine.current ?? []) });
         const layout = { "line-cap": "round", "line-join": "round" } as const;
         instance.addLayer({ id: "route-casing", type: "line", source: "route", layout,
-          paint: { "line-color": "#07100b", "line-width": 9 } });
+          paint: { "line-color": "#07100b", "line-width": 10 } });
         instance.addLayer({ id: "route", type: "line", source: "route", layout,
-          paint: { "line-color": "#52b27f", "line-width": 5 } });
+          paint: { "line-color": "#52b27f", "line-width": 6 } });
+        // A new style drops images along with the layers.
+        if (!instance.hasImage("route-arrow")) instance.addImage("route-arrow", arrowImage(), { pixelRatio: 2 });
         instance.addLayer({ id: "route-direction", type: "symbol", source: "route",
-          layout: { "symbol-placement": "line", "symbol-spacing": 90, "text-field": "›",
-            "text-font": ["Noto Sans Regular"], "text-size": 18, "text-keep-upright": false,
-            "text-allow-overlap": true },
-          paint: { "text-color": "#07100b" } });
+          layout: { "symbol-placement": "line", "symbol-spacing": 80, "icon-image": "route-arrow",
+            "icon-allow-overlap": true, "icon-ignore-placement": true } });
       }
       setReady(true);
     });

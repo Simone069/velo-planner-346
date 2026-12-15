@@ -17,6 +17,8 @@ export interface Route {
   durationS: number;
   ascentM: number | null;
   surfaces: Surfaces;
+  /** Way type per stretch as [from, to, type] point indexes; only used while planning. */
+  ways?: [number, number, SurfaceKey][];
 }
 
 export interface SavedRoute {

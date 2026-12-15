@@ -1,46 +1,52 @@
+import { messiness, removeDetours } from "./clean";
 import type { Route } from "./types";
 
 export type RouteFetcher = (lengthM: number, seed: number) => Promise<Route>;
 
+const DIRECTIONS = 3;
+const CORRECTIONS = 3;
 const TOLERANCE = 0.05;
-const MAX_ATTEMPTS = 4;
 // Stop refining after this long so the request finishes before the host kills it.
 const TIME_BUDGET_MS = 30_000;
 
+const isFatal = (error: unknown) => error instanceof Error && "fatal" in error && Boolean(error.fatal);
+
 /**
- * Neither round trips nor waypoint routes hit a length exactly, so results can
- * be far off. Correct the requested length proportionally and keep the closest.
+ * Tries several directions, keeps the tidiest shape, then corrects the requested
+ * length until the cleaned route is close to the target.
  */
-export async function generateClosest(
+export async function generateBest(
   targetM: number,
   seed: number,
   fetchRoute: RouteFetcher,
-  maxRequestM = Infinity,
 ): Promise<Route> {
-  let requestM = targetM;
-  let best: Route | null = null;
-  let lastError: unknown;
   const started = Date.now();
+  const off = (r: Route) => Math.abs(r.distanceM - targetM) / targetM;
+  // Distance comes first: more than 8 percent off loses against any route that is not.
+  const score = (r: Route) => messiness(r.coordinates) + off(r) + (off(r) > 0.08 ? 1 + off(r) * 5 : 0);
+  const attempt = async (lengthM: number, s: number) => removeDetours(await fetchRoute(Math.round(lengthM), s));
 
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    if (best && Date.now() - started > TIME_BUDGET_MS) break;
-    // After two tries on one direction, look in another one.
-    const attemptSeed = seed + Math.floor(attempt / 2) * 17;
+  const seeds = Array.from({ length: DIRECTIONS }, (_, i) => seed + i);
+  const tries = await Promise.allSettled(seeds.map((s) => attempt(targetM, s)));
+  const found = tries.flatMap((t, i) => (t.status === "fulfilled" ? [{ route: t.value, seed: seeds[i] }] : []));
+  if (!found.length) throw (tries[0] as PromiseRejectedResult).reason;
+
+  // Shape decides the direction, as the length can still be corrected.
+  const shape = (r: Route) => messiness(r.coordinates) + off(r) * 0.3;
+  const chosen = found.reduce((a, b) => (shape(b.route) < shape(a.route) ? b : a));
+  let best = found.reduce((a, b) => (score(b.route) < score(a.route) ? b : a)).route;
+
+  let last = chosen.route;
+  let requestM = targetM;
+  for (let i = 0; i < CORRECTIONS; i++) {
+    if (off(best) <= TOLERANCE || Date.now() - started > TIME_BUDGET_MS) break;
+    requestM = Math.min(Math.max(requestM * (targetM / last.distanceM), targetM * 0.4), targetM * 1.8);
     try {
-      const route = await fetchRoute(Math.round(requestM), attemptSeed);
-      if (!best || Math.abs(route.distanceM - targetM) < Math.abs(best.distanceM - targetM)) {
-        best = route;
-      }
-      if (Math.abs(route.distanceM - targetM) / targetM <= TOLERANCE) break;
-      const corrected = requestM * (targetM / route.distanceM);
-      requestM = Math.min(Math.max(corrected, targetM * 0.4), targetM * 1.6, maxRequestM);
+      last = await attempt(requestM, chosen.seed);
+      if (score(last) < score(best)) best = last;
     } catch (error) {
-      lastError = error;
-      // Quota and configuration errors will not get better by retrying.
-      if (error instanceof Error && "fatal" in error && error.fatal) break;
+      if (isFatal(error)) break;
     }
   }
-
-  if (!best) throw lastError;
   return best;
 }
