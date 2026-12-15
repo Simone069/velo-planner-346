@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 export const metadata: Metadata = { title: "Access code" };
 
 const ERRORS: Record<string, string> = {
-  wrong: "That code is not correct.",
-  wait: "Too many attempts. Wait a minute and try again.",
+  wrong: "That code is not correct. Three wrong codes lock you out for 15 minutes.",
+  wait: "Too many wrong codes. Try again in 15 minutes.",
   setup: "No access code is set. Add APP_ACCESS_CODE on the server and redeploy.",
 };
 

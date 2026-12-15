@@ -84,5 +84,5 @@ npm run build
 - Google My Maps displays an exported route; it does not offer turn-by-turn navigation for it.
 - The sign-in log keeps the email and the time of successful sign-ins only: no IP address, no failed attempts, and no live "who is online". Delete old rows from `public.login_events` now and then.
 - Admin accounts have no second factor. Turn on a stricter password policy (minimum length, leaked password check) under Supabase **Authentication > Sign In / Providers**, and use strong, unique passwords for admins.
-- The built-in rate limit is per server instance.
+- The built-in rate limits, including the lockout after 3 wrong access codes (15 minutes, and 30 wrong codes across all visitors), are kept in memory per server instance. On serverless hosting, instances come and go and each counts for itself, so this slows guessing but does not stop a determined attacker. For stronger protection, add a rate-limit rule in Vercel Firewall for `/api/access`.
 - A shared route shows its exact start point.
