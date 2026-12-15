@@ -90,6 +90,8 @@ a { color: inherit; text-underline-offset: 3px; }
 .climb-custom label { margin: 0; font-weight: 400; color: var(--muted); white-space: nowrap; }
 .climb-custom .field { width: 6.5rem; }
 .climb-custom .unit { color: var(--muted); font-size: 15px; }
+.fixed-note { margin-top: 20px; padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--fir-light); border-radius: 4px; background: var(--surface); color: var(--muted); font-size: 14px; }
+.fixed-note strong { color: var(--text); }
 .stage.picking .map canvas { cursor: crosshair !important; }
 .section-title { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

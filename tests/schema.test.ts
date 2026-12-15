@@ -180,3 +180,45 @@ describe("roles and the sign-in log", () => {
     ).rejects.toThrow(/permission denied/);
   });
 });
+
+describe("access code lockout", () => {
+  const CLIENT = "a".repeat(64);
+  const OTHER = "b".repeat(64);
+  const failed = (client: string) =>
+    as<{ failures: number; locked_until: string | null }>("anon", null, `select * from public.access_failed('${client}', 3, 60)`);
+
+  it("counts wrong codes and locks after the third", async () => {
+    expect(await as("anon", null, `select public.access_locked('${CLIENT}') as until`)).toEqual([{ until: null }]);
+    expect((await failed(CLIENT))[0]).toMatchObject({ failures: 1, locked_until: null });
+    expect((await failed(CLIENT))[0]).toMatchObject({ failures: 2, locked_until: null });
+    const [third] = await failed(CLIENT);
+    expect(third.failures).toBe(3);
+    expect(third.locked_until).not.toBeNull();
+    const [{ until }] = await as<{ until: string | null }>("anon", null, `select public.access_locked('${CLIENT}') as until`);
+    expect(until).not.toBeNull();
+  });
+
+  it("keeps other clients out of it", async () => {
+    expect(await as("anon", null, `select public.access_locked('${OTHER}') as until`)).toEqual([{ until: null }]);
+    expect((await failed(OTHER))[0]).toMatchObject({ failures: 1, locked_until: null });
+  });
+
+  it("starts counting again once the window has passed", async () => {
+    await db.exec(`update public.access_failures set window_start = now() - interval '2 hours', locked_until = now() - interval '1 hour' where client = '${CLIENT}'`);
+    expect(await as("anon", null, `select public.access_locked('${CLIENT}') as until`)).toEqual([{ until: null }]);
+    expect((await failed(CLIENT))[0]).toMatchObject({ failures: 1, locked_until: null });
+  });
+
+  it("clears the count after a right code", async () => {
+    await as("anon", null, `select public.access_cleared('${CLIENT}')`);
+    expect((await failed(CLIENT))[0]).toMatchObject({ failures: 1 });
+  });
+
+  it("cannot be read or edited directly, and refuses odd arguments", async () => {
+    await expect(as("anon", null, "select * from public.access_failures")).rejects.toThrow(/permission denied/);
+    await expect(as("authenticated", ALICE, "delete from public.access_failures")).rejects.toThrow(/permission denied/);
+    await expect(as("anon", null, "select * from public.access_failed('short', 3, 60)")).rejects.toThrow(/invalid arguments/);
+    await expect(as("anon", null, `select * from public.access_failed('${CLIENT}', 3, 100000)`)).rejects.toThrow(/invalid arguments/);
+  });
+});
+

@@ -2,14 +2,35 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Access code" };
 
-const ERRORS: Record<string, string> = {
-  wrong: "That code is not correct.",
-  wait: "Too many attempts. Wait a minute and try again.",
-  setup: "No access code is set. Add APP_ACCESS_CODE on the server and redeploy.",
+const number = (value: string | undefined, max: number) => {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 && n <= max ? n : null;
 };
 
-export default async function Access({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
+function message(error: string | undefined, left: string | undefined, minutes: string | undefined): string | null {
+  switch (error) {
+    case "wrong": {
+      const n = number(left, 3);
+      return n === null ? "That code is not correct."
+        : `That code is not correct. ${n} ${n === 1 ? "attempt" : "attempts"} left.`;
+    }
+    case "locked": {
+      const m = number(minutes, 1440);
+      return `Too many wrong codes. This device is locked${m ? ` for about ${m} more ${m === 1 ? "minute" : "minutes"}` : ""}.`;
+    }
+    case "wait": return "Too many attempts. Wait a minute and try again.";
+    case "setup": return "The access code is not set up. Add APP_ACCESS_CODE and APP_ACCESS_SECRET on the server and redeploy.";
+    default: return null;
+  }
+}
+
+export default async function Access({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; left?: string; minutes?: string }>;
+}) {
+  const { error, left, minutes } = await searchParams;
+  const text = message(error, left, minutes);
   return (
     <div className="page">
       <header className="top"><span className="wordmark">Veloroute</span></header>
@@ -24,7 +45,7 @@ export default async function Access({ searchParams }: { searchParams: Promise<{
             />
           </div>
           <button className="button">Open planner</button>
-          {error && ERRORS[error] && <p className="error" role="alert">{ERRORS[error]}</p>}
+          {text && <p className="error" role="alert">{text}</p>}
         </form>
       </main>
     </div>

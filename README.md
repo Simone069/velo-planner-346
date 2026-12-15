@@ -45,6 +45,7 @@ npm run dev                  # http://localhost:3000
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `APP_ACCESS_CODE` | in production | 6-digit code for visitors. Server only. |
+| `APP_ACCESS_SECRET` | in production | Long random text that signs the access cookie. Server only. Falls back to `ORS_API_KEY`. |
 | `ORS_API_KEY` | yes | openrouteservice key. Server only. |
 | `NEXT_PUBLIC_SITE_URL` | for accounts | Address of your site, e.g. `https://velo.example.ch`. Confirmation links in emails lead here. |
 | `NEXT_PUBLIC_SUPABASE_URL` | for saving and sharing | Supabase project URL |
@@ -68,11 +69,13 @@ npm run build
 ## How it works
 
 - Loops and detours are built from a few waypoints the app places itself. The server tries three directions, cuts dead-end spurs and small loops, keeps the tidiest shape and corrects its length up to 3 times (up to 6 requests per route). If no waypoint route works for a loop up to 100 km, it uses the openrouteservice round trip feature.
-- The access code is checked for every page and API call except shared route links (`/r/…`) and email confirmation. Changing the code signs everyone out.
+- The access code is checked for every page and API call except shared route links (`/r/…`) and email confirmation. Changing the code or `APP_ACCESS_SECRET` signs everyone out.
+- After 3 wrong codes a visitor is locked out for an hour. The count lives in the table `access_failures` (migration `20261215100000_access_lock.sql`), so it holds across server instances; without Supabase it falls back to a count in the memory of each instance. Visitors are told by a keyed hash of their address, never the address itself.
+- The access cookie is signed with a server secret. It used to be a plain hash of the code, which let anyone test guesses against every page and skip the limit on the code form.
 - Accounts use Supabase Auth (passwords are hashed there, never in this app). Roles and the sign-in log live in `public.profiles` and `public.login_events`. The role is read from that table, not from token metadata a user could edit. Row level security lets only admins read everyone's profile and the log, and lets them change only the `role` column of other people (never their own, so the last admin cannot lock everyone out). A database trigger writes the log on every sign-in, so a client cannot fake or skip it. The Admin page answers 404 for everyone who is not an admin.
 - Routes are readable only by their owner. A share link calls `get_shared_route`, which returns the single route with that unguessable id, so saved routes cannot be listed by others.
-- The route can have a start, up to 8 stops and an end point. It rides through the stops in order; without an end point it returns to the start. While no distance is typed, the distance field shows the plain way through the points. A longer distance adds a detour to the longest leg, so every stop stays on the route.
-- The climbing choice (Flat, Hilly, Mountain, or a number of metres) makes the planner try 5 directions instead of 3 and keep the one whose climbing fits best, together with length and tidiness. The result comes close to the wish but cannot match it exactly, and the plain way between fixed points cannot be changed. Stops are not saved with a route, only its line, start and end.
+- A route is either a loop or fixed. A loop starts at the start point and has the distance and climbing you choose. A route with stops (up to 8) or a faraway end point is fixed: it always takes the shortest way through the points in order, without an end point back to the start, and distance and climbing do not apply. Stops are not saved with a route, only its line, start and end.
+- The climbing choice for loops (Flat, Hilly, Mountain, or a number of metres) makes the planner try 5 directions instead of 3 and keep the one whose climbing fits best, together with length and tidiness. The result comes close to the wish but cannot match it exactly.
 - The map views (Dark, Light, Standard, 3D) are defined in `src/lib/map-style.ts`; the picker is at the bottom right of the map.
 
 ## Limits
@@ -80,7 +83,7 @@ npm run build
 - The routing profile favours bike-friendly ways. openrouteservice has no "scenic" option for cycling, so scenery is not optimised.
 - Long routes are less tidy than short ones (they can contain out-and-back spurs) and can fail or time out, especially near lakes and mountains.
 - Each generated route uses several requests of your openrouteservice quota.
-- A 6-digit code is a light barrier. It does not protect the Supabase project itself, which relies on row level security.
+- A 6-digit code is a light barrier. The lockout works per visitor address (behind Vercel the address header cannot be forged; on other hosts it may be), so many different addresses can still try a few guesses each. It does not protect the Supabase project itself, which relies on row level security. A longer code is the real fix if this matters.
 - Google My Maps displays an exported route; it does not offer turn-by-turn navigation for it.
 - The sign-in log keeps the email and the time of successful sign-ins only: no IP address, no failed attempts, and no live "who is online". Delete old rows from `public.login_events` now and then.
 - Admin accounts have no second factor. Turn on a stricter password policy (minimum length, leaked password check) under Supabase **Authentication > Sign In / Providers**, and use strong, unique passwords for admins.
