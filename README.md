@@ -71,6 +71,8 @@ npm run build
 - The access code is checked for every page and API call except shared route links (`/r/…`) and email confirmation. Changing the code signs everyone out.
 - Accounts use Supabase Auth (passwords are hashed there, never in this app). Roles and the sign-in log live in `public.profiles` and `public.login_events`. The role is read from that table, not from token metadata a user could edit. Row level security lets only admins read everyone's profile and the log, and lets them change only the `role` column of other people (never their own, so the last admin cannot lock everyone out). A database trigger writes the log on every sign-in, so a client cannot fake or skip it. The Admin page answers 404 for everyone who is not an admin.
 - Routes are readable only by their owner. A share link calls `get_shared_route`, which returns the single route with that unguessable id, so saved routes cannot be listed by others.
+- The route can have a start, up to 8 stops and an end point. It rides through the stops in order; without an end point it returns to the start. While no distance is typed, the distance field shows the plain way through the points. A longer distance adds a detour to the longest leg, so every stop stays on the route.
+- The climbing choice (Flat, Hilly, Mountain, or a number of metres) makes the planner try 5 directions instead of 3 and keep the one whose climbing fits best, together with length and tidiness. The result comes close to the wish but cannot match it exactly, and the plain way between fixed points cannot be changed. Stops are not saved with a route, only its line, start and end.
 - The map views (Dark, Light, Standard, 3D) are defined in `src/lib/map-style.ts`; the picker is at the bottom right of the map.
 
 ## Limits
