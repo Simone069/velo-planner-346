@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { climbFor } from "@/lib/climb";
 import { distanceNote, formatDuration, formatKm } from "@/lib/format";
-import { distanceKm } from "@/lib/geo";
 import { createClient } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/config";
 import { MAX_CLIMB_M, MAX_KM, MAX_STOPS, MIN_KM, type LngLat, type Route, type Start } from "@/lib/types";
 import CopyLink from "./CopyLink";
 import ExportRoute from "./ExportRoute";
+import ModeChoice, { type Mode } from "./ModeChoice";
 import RoutePoints, { type StopRow, type Target } from "./RoutePoints";
 import RouteMap from "./RouteMap";
 import RouteStats from "./RouteStats";
@@ -23,15 +24,13 @@ interface Generated {
   /** The climbing the rider asked for, in metres, if any. */
   climbM?: number | null;
   targetM: number;
-  /** The plain way from start to end, shown before any detour is asked for. */
+  /** A route from A to B (the shortest way) rather than a loop. */
   direct?: boolean;
 }
 
 // Keeps an unsaved route across the trip to the sign-in page.
 const DRAFT = "veloroute.draft";
 
-// An end point this close to the start is simply a loop (see planRoute).
-const NEAR_KM = 0.3;
 // A change of start, end or distance is sent after this pause, so dragging the slider is one request.
 const AUTO_DELAY_MS = 700;
 
@@ -44,8 +43,6 @@ function fromSlider(position: number) {
   return Math.round(km / step) * step;
 }
 
-const clampKm = (km: number) => Math.min(MAX_KM, Math.max(MIN_KM, Math.round(km)));
-
 const routeName = (distanceM: number, from: Start, to?: Start | null) =>
   `${Math.round(distanceM / 1000)} km from ${from.label.split(",")[0]}${to ? ` to ${to.label.split(",")[0]}` : ""}`
     .slice(0, 120);
@@ -57,23 +54,14 @@ const CLIMB_MODES: { id: Exclude<ClimbMode, "custom">; label: string }[] = [
   { id: "hilly", label: "Hilly" },
   { id: "mountain", label: "Mountain" },
 ];
-// Metres of climbing per kilometre that each choice aims for.
-const CLIMB_PER_KM = { flat: 5, hilly: 12, mountain: 25 } as const;
 
 const DEFAULT_KM = "40";
 
 /**
- * A fixed route has stops or a faraway end point: it always takes the shortest way through them, so
- * distance and climbing do not apply. Otherwise it is a loop of the chosen length.
+ * What a route request is made of: it is sent again whenever this changes. A route from A to B (direct)
+ * is always the shortest way through its points, so distance and climbing do not matter for it.
  */
-function isFixed(start: Start | null, end: Start | null, stops: Start[]) {
-  if (stops.length) return true;
-  return Boolean(end && (!start || distanceKm([start.lng, start.lat], [end.lng, end.lat]) >= NEAR_KM));
-}
-
-/** What a route request is made of: it is sent again whenever this changes. */
-function planKey(start: Start, end: Start | null, stops: Start[], km: string, climbM: number | null) {
-  const direct = isFixed(start, end, stops);
+function planKey(start: Start, end: Start | null, stops: Start[], km: string, climbM: number | null, direct: boolean) {
   const points = [start, ...stops, end].map((p) => (p ? `${p.lng},${p.lat}` : "")).join("|");
   return { direct, key: `${points}|${direct ? "direct" : `${km}|${climbM ?? ""}`}` };
 }
@@ -89,7 +77,8 @@ export default function Planner() {
   const [sheet, setSheet] = useState<"full" | "peek">("full");
   const [start, setStart] = useState<Start | null>(null);
   const [end, setEnd] = useState<Start | null>(null);
-  const [endOpen, setEndOpen] = useState(false);
+  // Asked the first time the panel opens: a loop, or a route from A to B. Null until chosen.
+  const [mode, setMode] = useState<Mode | null>(null);
   const [stops, setStops] = useState<StopRow[]>([]);
   // The point that the next tap on the map sets. Starts at the start, and is empty once a point is placed.
   const [picking, setPicking] = useState<Target | null>("start");
@@ -112,17 +101,19 @@ export default function Planner() {
   shown.current = result?.route ?? null;
   const distance = Number(km);
   const validDistance = Number.isFinite(distance) && distance >= MIN_KM && distance <= MAX_KM;
-  const placedStops = stops.flatMap((s) => (s.place ? [s.place] : []));
+  const routeMode = mode === "route";
+  // Stops and an end point belong to routes. They stay in the form while a loop is planned, but do not count.
+  const placedStops = routeMode ? stops.flatMap((s) => (s.place ? [s.place] : [])) : [];
+  const endUsed = routeMode ? end : null;
   const custom = Number(customClimb);
   const customOk = customClimb.trim() !== "" && Number.isFinite(custom) && custom >= 0 && custom <= MAX_CLIMB_M;
   // The climbing to aim for, in metres: a share of the distance for the presets.
   const climbM =
     climbMode === "any" ? null
     : climbMode === "custom" ? (customOk ? Math.round(custom) : null)
-    : validDistance ? Math.round((distance * CLIMB_PER_KM[climbMode]) / 10) * 10 : null;
-  const fixed = isFixed(start, end, placedStops);
-  const latest = useRef({ start, end, stops: placedStops, distance, validDistance, climbM });
-  latest.current = { start, end, stops: placedStops, distance, validDistance, climbM };
+    : validDistance ? climbFor(climbMode, distance) : null;
+  const latest = useRef({ start, end: endUsed, stops: placedStops, distance, validDistance, climbM });
+  latest.current = { start, end: endUsed, stops: placedStops, distance, validDistance, climbM };
 
   useEffect(() => {
     try {
@@ -135,7 +126,7 @@ export default function Planner() {
         const savedStops = saved.stops ?? [];
         setStart(saved.start);
         setEnd(saved.end ?? null);
-        setEndOpen(Boolean(saved.end));
+        setMode(saved.direct ? "route" : "loop");
         setStops(savedStops.map((place) => ({ id: stopId.current++, place })));
         setKm(restoredKm);
         if (restoredClimb !== null) {
@@ -146,7 +137,9 @@ export default function Planner() {
         setSavedPath(draft.savedPath ?? null);
         setOpen(true);
         // The restored route already matches these inputs.
-        generatedKey.current = planKey(saved.start, saved.end ?? null, savedStops, restoredKm, restoredClimb).key;
+        generatedKey.current = planKey(
+          saved.start, saved.end ?? null, savedStops, restoredKm, restoredClimb, Boolean(saved.direct),
+        ).key;
       }
     } catch {}
     setRestored(true);
@@ -219,11 +212,13 @@ export default function Planner() {
     setPicking(null);
   }
 
-  function setEndOpenState(next: boolean) {
-    setEndOpen(next);
-    if (next) setPicking("end");
-    else if (end) place("end", null);
-    else setPicking(null);
+  /** Switches between a loop and a route. The points stay, so switching back loses nothing. */
+  function chooseMode(next: Mode) {
+    if (next === mode) return;
+    discardRoute();
+    setMode(next);
+    setPicking(start ? null : "start");
+    setSheet("full");
   }
 
   function changeDistance(value: string) {
@@ -255,7 +250,7 @@ export default function Planner() {
   /** Asks the server for a route; `direct` is the shortest way through start, stops and end. */
   async function run(direct: boolean) {
     const { start: from, end: to, stops: via, distance: km, validDistance: valid, climbM: climb } = latest.current;
-    if (!from || (direct ? !(to || via.length) : !valid)) return;
+    if (!from || (direct ? !to : !valid)) return;
     const stopBody = via.map((p) => ({ lng: p.lng, lat: p.lat }));
     const id = ++request.current;
     setBusy(true);
@@ -268,8 +263,7 @@ export default function Planner() {
         body: JSON.stringify(
           direct
             ? {
-                lng: from.lng, lat: from.lat, direct: true, stops: stopBody,
-                end: to ? { lng: to.lng, lat: to.lat } : null,
+                lng: from.lng, lat: from.lat, direct: true, stops: stopBody, end: { lng: to!.lng, lat: to!.lat },
               }
             : {
                 lng: from.lng, lat: from.lat, distanceKm: km, stops: stopBody, climbM: climb,
@@ -287,7 +281,6 @@ export default function Planner() {
         targetM: direct ? route.distanceM : Math.round(km * 1000), direct,
       });
       setSavedPath(null);
-      if (direct) setKm(String(clampKm(route.distanceM / 1000)));
     } catch (err) {
       if (id !== request.current) return;
       setError(err instanceof Error && err.message ? err.message : "Could not reach the server. Try again.");
@@ -297,7 +290,10 @@ export default function Planner() {
   }
 
   // The route follows the inputs: choose a start, an end or a distance and it updates by itself.
-  const plan = start ? planKey(start, end, placedStops, km, climbM) : null;
+  // A route from A to B waits for its end point.
+  const plan = start && mode && (!routeMode || endUsed)
+    ? planKey(start, endUsed, placedStops, km, climbM, routeMode)
+    : null;
   useEffect(() => {
     if (!restored || !plan) return;
     if (!plan.direct && !validDistance) return;
@@ -315,7 +311,7 @@ export default function Planner() {
     if (busy) return;
     setSheet("peek"); // asking for a route: the map should be in view
     generatedKey.current = plan?.key ?? "";
-    void run(fixed);
+    void run(routeMode);
   }
 
   async function save() {
@@ -375,7 +371,7 @@ export default function Planner() {
                       <span>{formatDuration(result.route.durationS)}</span>
                     </>
                   ) : (
-                    <strong>Plan route</strong>
+                    <strong>{mode === "loop" ? "Loop" : mode === "route" ? "Route" : "Plan route"}</strong>
                   )}
                 </span>
                 <span className="rail-hint">{sheet === "full" ? "Show map" : "Edit route"}</span>
@@ -392,17 +388,20 @@ export default function Planner() {
               </button>
             </div>
             <div className="rail-body" id="planner-body">
+            {mode === null ? <ModeChoice onChoose={chooseMode} /> : (
             <form className="section" onSubmit={another}>
-              <h3 className="section-title">Route</h3>
+              <div className="segmented two" role="group" aria-label="What you ride">
+                <button type="button" aria-pressed={mode === "loop"} onClick={() => chooseMode("loop")}>Loop</button>
+                <button type="button" aria-pressed={mode === "route"} onClick={() => chooseMode("route")}>Route</button>
+              </div>
               <RoutePoints
-                start={start} end={end} endOpen={endOpen} stops={stops} picking={picking}
+                start={start} end={end} mode={mode} stops={stops} picking={picking}
                 onPlace={place} onPick={setPicking} onAddStop={addStop} onRemoveStop={removeStop}
-                onMoveStop={moveStop} onEndOpen={setEndOpenState}
+                onMoveStop={moveStop}
               />
-              {fixed ? (
+              {routeMode ? (
                 <p className="fixed-note">
-                  <strong>Fixed route.</strong> With stops or an end point you always ride the shortest way through
-                  your points.
+                  <strong>Shortest way.</strong> A route always takes the shortest way through your points, in order.
                 </p>
               ) : (
                 <>
@@ -464,9 +463,13 @@ export default function Planner() {
               </button>
                 </>
               )}
-              {!start && <p className="hint">Choose a start point first. The route then appears by itself.</p>}
+              {!start && !routeMode && <p className="hint">Choose a start point first. The route then appears by itself.</p>}
+              {routeMode && !(start && endUsed) && (
+                <p className="hint">Choose a start and an end point. The route then appears by itself.</p>
+              )}
               {error && <p className="error" role="alert">{error}</p>}
             </form>
+            )}
 
             {result && (
               <section className="section" aria-live="polite">
@@ -511,7 +514,7 @@ export default function Planner() {
           </aside>
         )}
 
-        <main className={`stage${open && picking !== null ? " picking" : ""}`}>
+        <main className={`stage${open && mode && picking !== null ? " picking" : ""}`}>
           {busy && <div className="busy" role="progressbar" aria-label="Generating route" />}
           {result && (
             <div className="stage-actions">
@@ -523,10 +526,10 @@ export default function Planner() {
           )}
           <RouteMap
             start={start ? [start.lng, start.lat] : null}
-            end={end ? [end.lng, end.lat] : null}
-            stops={stops.map((s) => (s.place ? [s.place.lng, s.place.lat] : null))}
+            end={endUsed ? [endUsed.lng, endUsed.lat] : null}
+            stops={routeMode ? stops.map((s) => (s.place ? [s.place.lng, s.place.lat] : null)) : []}
             coordinates={result?.route.coordinates ?? null}
-            onPick={open && picking !== null ? pickOnMap : undefined}
+            onPick={open && mode && picking !== null ? pickOnMap : undefined}
           />
         </main>
       </div>

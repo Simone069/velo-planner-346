@@ -43,8 +43,8 @@ export interface SavedRoute {
 export const MIN_KM = 5;
 /** Stops between start and end; openrouteservice allows 50 waypoints per request. */
 export const MAX_STOPS = 8;
-/** The most climbing a ride can ask for, in metres. */
-export const MAX_CLIMB_M = 20_000;
+/** The most climbing a ride can ask for, in metres: Mountain (25 m per km) on the longest ride. */
+export const MAX_CLIMB_M = 50_000;
 export const MAX_KM = 2000;
 /** The hosted openrouteservice API caps its round trip feature at 100 km. */
 export const ROUND_TRIP_MAX_M = 100_000;

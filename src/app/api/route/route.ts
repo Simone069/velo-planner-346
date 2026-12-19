@@ -45,12 +45,16 @@ export async function POST(request: Request) {
     }
   }
 
-  const climbOk = climbM == null || (Number.isFinite(climbM) && climbM >= 0 && climbM <= MAX_CLIMB_M);
-  const valid =
-    isPoint(lng, lat) && (end == null || isPoint(end.lng, end.lat)) && stops !== null && climbOk &&
-    Number.isFinite(distanceKm) && distanceKm >= MIN_KM && distanceKm <= MAX_KM &&
-    Number.isInteger(seed) && seed >= 0 && seed < 1_000_000;
-  if (!valid) return fail(`Choose a start point and a distance from ${MIN_KM} to ${MAX_KM} km.`, 400);
+  // Say which value is wrong: a general message hides the real cause.
+  if (!isPoint(lng, lat) || (end != null && !isPoint(end.lng, end.lat))) return fail("Choose a start point.", 400);
+  if (stops === null) return fail(`Use up to ${MAX_STOPS} stops, each with a position.`, 400);
+  if (!Number.isFinite(distanceKm) || distanceKm < MIN_KM || distanceKm > MAX_KM) {
+    return fail(`Choose a distance from ${MIN_KM} to ${MAX_KM} km.`, 400);
+  }
+  if (climbM != null && !(Number.isFinite(climbM) && climbM >= 0 && climbM <= MAX_CLIMB_M)) {
+    return fail(`Choose climbing from 0 to ${MAX_CLIMB_M} m.`, 400);
+  }
+  if (!Number.isInteger(seed) || seed < 0 || seed >= 1_000_000) return fail("The request was not valid.", 400);
 
   try {
     const route = await planRoute(router, [lng, lat], endPoint, distanceKm * 1000, seed, {
