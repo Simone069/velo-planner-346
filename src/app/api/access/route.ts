@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ACCESS_COOKIE, accessSecret, accessToken, sameText } from "@/lib/access";
-import { checkLock, clearFailures, clientKey, recordFailure } from "@/lib/access-lock";
+import { checkLock, clearFailures, recordFailure, visitorKeys } from "@/lib/access-lock";
 import { rateLimited } from "@/lib/rate-limit";
 
 const back = (path: string) => new NextResponse(null, { status: 303, headers: { Location: path } });
@@ -13,20 +13,20 @@ export async function POST(request: NextRequest) {
   // A cheap first guard against floods. The real limit is the lockout below.
   if (rateLimited(request, "access", 5)) return back("/access?error=wait");
 
-  const client = await clientKey(request, secret);
-  const lock = await checkLock(client);
+  const keys = await visitorKeys(request, secret);
+  const lock = await checkLock(keys);
   if (lock.locked) return back(`/access?error=locked&minutes=${lock.minutes}`);
 
   const form = await request.formData().catch(() => null);
   if (!sameText(String(form?.get("code") ?? "").trim(), expected)) {
     await new Promise((resolve) => setTimeout(resolve, 800));
-    const after = await recordFailure(client);
+    const after = await recordFailure(keys);
     return back(
       after.locked ? `/access?error=locked&minutes=${after.minutes}` : `/access?error=wrong&left=${after.left}`,
     );
   }
 
-  await clearFailures(client);
+  await clearFailures(keys);
   const response = back("/");
   response.cookies.set(ACCESS_COOKIE, await accessToken(expected), {
     httpOnly: true,

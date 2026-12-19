@@ -62,52 +62,61 @@ describe("lockout after wrong codes", () => {
 
   it("allows 3 wrong codes, then locks the visitor out", async () => {
     const lock = await load();
-    const client = await lock.clientKey(visitor("203.0.113.7"), "secret");
-    expect(await lock.checkLock(client)).toMatchObject({ locked: false, left: 3 });
-    expect(await lock.recordFailure(client)).toMatchObject({ locked: false, left: 2 });
-    expect(await lock.recordFailure(client)).toMatchObject({ locked: false, left: 1 });
-    const third = await lock.recordFailure(client);
+    const keys = await lock.visitorKeys(visitor("203.0.113.7"), "secret");
+    expect(await lock.checkLock(keys)).toMatchObject({ locked: false, left: 3 });
+    expect(await lock.recordFailure(keys)).toMatchObject({ locked: false, left: 2 });
+    expect(await lock.recordFailure(keys)).toMatchObject({ locked: false, left: 1 });
+    const third = await lock.recordFailure(keys);
     expect(third).toMatchObject({ locked: true, left: 0 });
     expect(third.minutes).toBe(lock.LOCK_MINUTES);
-    expect(await lock.checkLock(client)).toMatchObject({ locked: true });
+    expect(await lock.checkLock(keys)).toMatchObject({ locked: true });
   });
 
   it("does not lock out other visitors", async () => {
     const lock = await load();
-    const bad = await lock.clientKey(visitor("203.0.113.7"), "secret");
-    const other = await lock.clientKey(visitor("198.51.100.4"), "secret");
+    const bad = await lock.visitorKeys(visitor("203.0.113.7"), "secret");
+    const other = await lock.visitorKeys(visitor("198.51.100.4"), "secret");
     for (let i = 0; i < 3; i++) await lock.recordFailure(bad);
     expect(await lock.checkLock(bad)).toMatchObject({ locked: true });
     expect(await lock.checkLock(other)).toMatchObject({ locked: false, left: 3 });
   });
 
-  it("ends the lockout after an hour", async () => {
-    vi.useFakeTimers();
+  it("locks everyone out when too many wrong codes come from many addresses", async () => {
     const lock = await load();
-    const client = await lock.clientKey(visitor("203.0.113.7"), "secret");
-    for (let i = 0; i < 3; i++) await lock.recordFailure(client);
-    vi.advanceTimersByTime(59 * 60_000);
-    expect(await lock.checkLock(client)).toMatchObject({ locked: true, minutes: 1 });
-    vi.advanceTimersByTime(2 * 60_000);
-    expect(await lock.checkLock(client)).toMatchObject({ locked: false });
-    // The count starts again too.
-    expect(await lock.recordFailure(client)).toMatchObject({ locked: false, left: 2 });
+    for (let i = 0; i < lock.MAX_FAILURES_EVERYONE; i++) {
+      await lock.recordFailure(await lock.visitorKeys(visitor(`10.0.0.${i}`), "secret"));
+    }
+    const fresh = await lock.visitorKeys(visitor("192.0.2.99"), "secret");
+    expect(await lock.checkLock(fresh)).toMatchObject({ locked: true });
   });
 
-  it("forgets the wrong codes after a right one", async () => {
+  it("ends the lockout after the lock time and starts counting again", async () => {
+    vi.useFakeTimers();
     const lock = await load();
-    const client = await lock.clientKey(visitor("203.0.113.7"), "secret");
-    await lock.recordFailure(client);
-    await lock.recordFailure(client);
-    await lock.clearFailures(client);
-    expect(await lock.recordFailure(client)).toMatchObject({ locked: false, left: 2 });
+    const keys = await lock.visitorKeys(visitor("203.0.113.7"), "secret");
+    for (let i = 0; i < 3; i++) await lock.recordFailure(keys);
+    vi.advanceTimersByTime((lock.LOCK_MINUTES - 1) * 60_000);
+    expect(await lock.checkLock(keys)).toMatchObject({ locked: true, minutes: 1 });
+    vi.advanceTimersByTime(2 * 60_000);
+    expect(await lock.checkLock(keys)).toMatchObject({ locked: false });
+    expect(await lock.recordFailure(keys)).toMatchObject({ locked: false, left: 2 });
+  });
+
+  it("forgets the wrong codes of a visitor after a right one", async () => {
+    const lock = await load();
+    const keys = await lock.visitorKeys(visitor("203.0.113.7"), "secret");
+    await lock.recordFailure(keys);
+    await lock.recordFailure(keys);
+    await lock.clearFailures(keys);
+    expect(await lock.recordFailure(keys)).toMatchObject({ locked: false, left: 2 });
   });
 
   it("keys do not reveal the address and depend on the secret", async () => {
     const lock = await load();
-    const key = await lock.clientKey(visitor("203.0.113.7"), "secret");
-    expect(key).toMatch(/^[0-9a-f]{64}$/);
-    expect(key).not.toContain("203");
-    expect(key).not.toBe(await lock.clientKey(visitor("203.0.113.7"), "other secret"));
+    const keys = await lock.visitorKeys(visitor("203.0.113.7"), "secret");
+    expect(keys.client).toMatch(/^[0-9a-f]{64}$/);
+    expect(keys.client).not.toContain("203");
+    expect(keys.client).not.toBe((await lock.visitorKeys(visitor("203.0.113.7"), "other secret")).client);
+    expect(keys.everyone).not.toBe(keys.client);
   });
 });

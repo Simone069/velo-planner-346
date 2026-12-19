@@ -16,7 +16,7 @@ function message(error: string | undefined, left: string | undefined, minutes: s
     }
     case "locked": {
       const m = number(minutes, 1440);
-      return `Too many wrong codes. This device is locked${m ? ` for about ${m} more ${m === 1 ? "minute" : "minutes"}` : ""}.`;
+      return `Too many wrong codes. Entering a code is locked${m ? ` for about ${m} more ${m === 1 ? "minute" : "minutes"}` : ""}.`;
     }
     case "wait": return "Too many attempts. Wait a minute and try again.";
     case "setup": return "The access code is not set up. Add APP_ACCESS_CODE and APP_ACCESS_SECRET on the server and redeploy.";
