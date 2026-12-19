@@ -86,10 +86,19 @@ a { color: inherit; text-underline-offset: 3px; }
 .segmented button + button { border-left: 1px solid var(--line); }
 .segmented button:hover { background: var(--surface); }
 .segmented button[aria-pressed="true"] { background: var(--fir); }
+.segmented.two { grid-template-columns: repeat(2, 1fr); margin-bottom: 20px; }
+.mode-options { display: grid; gap: 12px; }
+.mode-card { display: grid; grid-template-columns: 40px 1fr; gap: 2px 14px; align-items: center; text-align: left; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; min-height: 44px; }
+.mode-card:hover { border-color: var(--fir-light); }
+.mode-card svg { grid-row: span 2; color: var(--fir-light); }
+.mode-card strong { font-size: 18px; }
+.mode-card span { color: var(--muted); font-size: 14px; }
 .climb-custom { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
 .climb-custom label { margin: 0; font-weight: 400; color: var(--muted); white-space: nowrap; }
 .climb-custom .field { width: 6.5rem; }
 .climb-custom .unit { color: var(--muted); font-size: 15px; }
+.fixed-note { margin-top: 20px; padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--fir-light); border-radius: 4px; background: var(--surface); color: var(--muted); font-size: 14px; }
+.fixed-note strong { color: var(--text); }
 .stage.picking .map canvas { cursor: crosshair !important; }
 .section-title { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

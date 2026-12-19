@@ -1,6 +1,7 @@
 "use client";
 
 import { MAX_STOPS, type Start } from "@/lib/types";
+import type { Mode } from "./ModeChoice";
 import PlaceSearch from "./PlaceSearch";
 
 /** A stop in the list. The id stays the same when stops are moved, so each row keeps its own text. */
@@ -15,7 +16,8 @@ export type Target = "start" | "end" | number;
 interface Props {
   start: Start | null;
   end: Start | null;
-  endOpen: boolean;
+  /** A loop has only a start; a route has a start, stops and an end point. */
+  mode: Mode;
   stops: StopRow[];
   /** The point that the next tap on the map sets, if any. */
   picking: Target | null;
@@ -24,7 +26,6 @@ interface Props {
   onAddStop: () => void;
   onRemoveStop: (index: number) => void;
   onMoveStop: (index: number, by: -1 | 1) => void;
-  onEndOpen: (open: boolean) => void;
 }
 
 const icon = {
@@ -82,7 +83,7 @@ function Point({ kind, marker, id, label, placeholder, value, picking, pickHint,
 }
 
 export default function RoutePoints({
-  start, end, endOpen, stops, picking, onPlace, onPick, onAddStop, onRemoveStop, onMoveStop, onEndOpen,
+  start, end, mode, stops, picking, onPlace, onPick, onAddStop, onRemoveStop, onMoveStop,
 }: Props) {
   const toggle = (target: Target) => onPick(picking === target ? null : target);
   const full = stops.length >= MAX_STOPS;
@@ -90,11 +91,11 @@ export default function RoutePoints({
     <>
       <ol className="points">
         <Point
-          kind="start" marker="A" id="start" label={end || stops.length ? "Start" : "Start and finish"}
+          kind="start" marker="A" id="start" label={mode === "route" ? "Start" : "Start and finish"}
           placeholder="Search an address or place" value={start} picking={picking === "start"}
           pickHint="Tap the map to set the start." onSelect={(p) => onPlace("start", p)} onPick={() => toggle("start")}
         />
-        {stops.map((stop, i) => (
+        {mode === "route" && stops.map((stop, i) => (
           <Point
             key={stop.id} kind="stop" marker={String(i + 1)} id={`stop-${stop.id}`} label={`Stop ${i + 1}`}
             placeholder="Search a place to ride through" value={stop.place} picking={picking === i}
@@ -120,34 +121,25 @@ export default function RoutePoints({
             </button>
           </Point>
         ))}
-        {endOpen && (
+        {mode === "route" && (
           <Point
             kind="end" marker="B" id="end" label="End point" placeholder="Search where to finish" value={end}
             picking={picking === "end"} pickHint="Tap the map to set the end point."
             onSelect={(p) => onPlace("end", p)} onPick={() => toggle("end")}
-          >
-            <button
-              type="button" className="icon-button" aria-label="Remove end point" title="Remove"
-              onClick={() => onEndOpen(false)}
-            >
-              <svg {...icon}><path d="M6 6l12 12M18 6 6 18" /></svg>
-            </button>
-          </Point>
+          />
         )}
       </ol>
 
-      <div className="add-row">
-        <button type="button" className="chip" onClick={onAddStop} disabled={full}>
-          <svg {...icon} width={16} height={16}><path d="M12 5v14M5 12h14" /></svg>Add stop
-        </button>
-        {!endOpen && (
-          <button type="button" className="chip" onClick={() => onEndOpen(true)}>
-            <svg {...icon} width={16} height={16}><path d="M12 5v14M5 12h14" /></svg>Add end point
-          </button>
-        )}
-      </div>
-      {full && <p className="hint">Up to {MAX_STOPS} stops.</p>}
-      {!endOpen && stops.length > 0 && <p className="hint">Without an end point you ride back to the start.</p>}
+      {mode === "route" && (
+        <>
+          <div className="add-row">
+            <button type="button" className="chip" onClick={onAddStop} disabled={full}>
+              <svg {...icon} width={16} height={16}><path d="M12 5v14M5 12h14" /></svg>Add stop
+            </button>
+          </div>
+          {full && <p className="hint">Up to {MAX_STOPS} stops.</p>}
+        </>
+      )}
     </>
   );
 }

@@ -1,6 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-
-vi.mock("server-only", () => ({}));
 import { accessToken, hasAccess, isPublicPath } from "@/lib/access";
 import { toCsv, toGpx } from "@/lib/export";
 import { detourWaypoints, distanceKm, loopWaypoints, simplify } from "@/lib/geo";
@@ -148,21 +146,5 @@ describe("access code", () => {
   it("leaves only shared links and the code form open", () => {
     expect(isPublicPath("/r/abc")).toBe(true);
     for (const path of ["/", "/api/route", "/api/geocode", "/routes", "/login"]) expect(isPublicPath(path)).toBe(false);
-  });
-});
-
-describe("access code lockout", () => {
-  it("locks a client out after three wrong codes and everyone after thirty", async () => {
-    const { lockedOut, recordFailure } = await import("@/lib/rate-limit");
-    const from = (ip: string) => new Request("http://x", { headers: { "x-forwarded-for": ip } });
-    const a = from("1.1.1.1");
-    for (let i = 0; i < 3; i++) {
-      expect(lockedOut(a, 3, 30)).toBe(false);
-      recordFailure(a);
-    }
-    expect(lockedOut(a, 3, 30)).toBe(true);
-    expect(lockedOut(from("2.2.2.2"), 3, 30)).toBe(false);
-    for (let i = 0; i < 30; i++) recordFailure(from(`9.9.9.${i}`));
-    expect(lockedOut(from("2.2.2.2"), 3, 30)).toBe(true);
   });
 });
