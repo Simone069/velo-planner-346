@@ -36,13 +36,18 @@ export default function LoginForm({ linkFailed }: { linkFailed: boolean }) {
     // Admins land on the admin page, everyone else on the planner.
     const { data: profile } = await createClient()
       .from("profiles").select("role").eq("id", data.session.user.id).maybeSingle();
-    router.push(profile?.role === "admin" ? "/admin" : "/");
+    router.push(profile?.role === "admin" ? "/admin" : "/plan");
     router.refresh();
   }
 
   return (
     <>
-      <h1>{mode === "in" ? "Sign in" : "Create account"}</h1>
+      <div className="split">
+      <div className="page-head">
+        <p className="eyebrow"><b>/</b> Account</p>
+        <h1>{mode === "in" ? <>Welcome <span style={{ color: "var(--signal-text)" }}>back.</span></> : <>Keep your <span style={{ color: "var(--signal-text)" }}>routes.</span></>}</h1>
+        <p className="lede">Planning needs no account. An account lets you save routes, share them by link and find them again.</p>
+      </div>
       <form className="form" onSubmit={submit}>
         <div>
           <label htmlFor="email">Email</label>
@@ -55,7 +60,7 @@ export default function LoginForm({ linkFailed }: { linkFailed: boolean }) {
             autoComplete={mode === "in" ? "current-password" : "new-password"}
           />
         </div>
-        <button className="button" disabled={busy}>
+        <button className={`btn${busy ? " is-busy" : ""}`} disabled={busy}>
           {busy ? "One moment" : mode === "in" ? "Sign in" : "Create account"}
         </button>
         {error && <p className="error" role="alert">{error}</p>}
@@ -66,6 +71,7 @@ export default function LoginForm({ linkFailed }: { linkFailed: boolean }) {
           </button>
         </p>
       </form>
+      </div>
     </>
   );
 }

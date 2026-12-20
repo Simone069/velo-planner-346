@@ -1,19 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { climbFor } from "@/lib/climb";
 import { distanceNote, formatDuration, formatKm } from "@/lib/format";
+import { legs as legsOf, stages as stagesOf } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/config";
 import { MAX_CLIMB_M, MAX_KM, MAX_STOPS, MIN_KM, type LngLat, type Route, type Start } from "@/lib/types";
 import CopyLink from "./CopyLink";
+import ElevationProfile from "./ElevationProfile";
 import ExportRoute from "./ExportRoute";
 import ModeChoice, { type Mode } from "./ModeChoice";
 import RoutePoints, { type StopRow, type Target } from "./RoutePoints";
 import RouteMap from "./RouteMap";
 import RouteStats from "./RouteStats";
+import Stages from "./Stages";
 import TopBar from "./TopBar";
+import { useAnalysis } from "./useAnalysis";
 import { useUser } from "./useUser";
 
 interface Generated {
@@ -56,6 +60,8 @@ const CLIMB_MODES: { id: Exclude<ClimbMode, "custom">; label: string }[] = [
 ];
 
 const DEFAULT_KM = "40";
+const QUICK_KM = [10, 25, 50, 100, 200];
+const RULER = [5, 10, 20, 50, 100, 200, 500, 1000, 2000];
 
 /**
  * What a route request is made of: it is sent again whenever this changes. A route from A to B (direct)
@@ -72,7 +78,7 @@ const latestLabel = (shown: Start, now: Start | null) =>
 
 export default function Planner() {
   const user = useUser();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   // On phones the panel sits under the map: open, or folded down to one line so the map stays in view.
   const [sheet, setSheet] = useState<"full" | "peek">("full");
   const [start, setStart] = useState<Start | null>(null);
@@ -92,6 +98,11 @@ export default function Planner() {
   const [error, setError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [restored, setRestored] = useState(false);
+  // Days of a long ride: the longest day to allow, the day shown alone on the map, the place under the chart's pointer.
+  const [stageKm, setStageKm] = useState<number | null>(null);
+  const [focusIndex, setFocusIndex] = useState<number | null>(null);
+  const [cursorIndex, setCursorIndex] = useState<number | null>(null);
+  const firstResult = useRef(true);
   const request = useRef(0);
   const stopId = useRef(0);
   const picked = useRef(0);
@@ -112,6 +123,40 @@ export default function Planner() {
     climbMode === "any" ? null
     : climbMode === "custom" ? (customOk ? Math.round(custom) : null)
     : validDistance ? climbFor(climbMode, distance) : null;
+  const analysis = useAnalysis(result?.route.coordinates);
+  const totals = useMemo(
+    () => (result ? { durationS: result.route.durationS, ascentM: result.route.ascentM } : null),
+    [result],
+  );
+  const parts = useMemo(
+    () => (analysis && totals && stageKm ? stagesOf(analysis, stageKm * 1000, totals) : []),
+    [analysis, totals, stageKm],
+  );
+  // The stretches between the points of a route from A to B: how far, how much climbing.
+  const legParts = useMemo(() => {
+    if (!analysis || !totals || !result?.direct) return [];
+    const places = [result.start, ...(result.stops ?? []), ...(result.end ? [result.end] : [])];
+    return legsOf(analysis, places.map((p) => [p.lng, p.lat]), totals);
+  }, [analysis, totals, result]);
+  const at = (i: number): LngLat => [analysis!.coords[i][0], analysis!.coords[i][1]];
+  const cursorPoint = analysis && cursorIndex !== null && analysis.coords[cursorIndex] ? at(cursorIndex) : null;
+  const focusCoords = useMemo(
+    () => (analysis && focusIndex !== null && parts[focusIndex]
+      ? analysis.coords.slice(parts[focusIndex].fromIndex, parts[focusIndex].toIndex + 1) : null),
+    [analysis, parts, focusIndex],
+  );
+  const stageEnds = useMemo(
+    () => (analysis ? parts.slice(0, -1).map((p): LngLat => [analysis.coords[p.toIndex][0], analysis.coords[p.toIndex][1]]) : []),
+    [analysis, parts],
+  );
+  useEffect(() => {
+    setFocusIndex(null);
+    setCursorIndex(null);
+  }, [result?.route]);
+  useEffect(() => {
+    setFocusIndex(null);
+  }, [stageKm]);
+
   const latest = useRef({ start, end: endUsed, stops: placedStops, distance, validDistance, climbM });
   latest.current = { start, end: endUsed, stops: placedStops, distance, validDistance, climbM };
 
@@ -281,6 +326,9 @@ export default function Planner() {
         targetM: direct ? route.distanceM : Math.round(km * 1000), direct,
       });
       setSavedPath(null);
+      // On a phone the first route folds the sheet down, so the map shows it. Later ones leave it as the rider has it.
+      if (firstResult.current && window.matchMedia("(max-width: 760px)").matches) setSheet("peek");
+      firstResult.current = false;
     } catch (err) {
       if (id !== request.current) return;
       setError(err instanceof Error && err.message ? err.message : "Could not reach the server. Try again.");
@@ -346,8 +394,16 @@ export default function Planner() {
     setSavedPath(`/r/${data.share_id}`);
   }
 
+  const climbIndex = CLIMB_MODES.findIndex((m) => m.id === climbMode);
+  const pickLabel =
+    picking === "start" ? "set the start"
+    : picking === "end" ? "set the end point"
+    : typeof picking === "number" ? `place stop ${picking + 1}`
+    : "";
+  const mapPicking = open && mode && picking !== null;
+
   return (
-    <div className="app">
+    <div className="app theme-ink">
       <TopBar
         planOpen={open}
         onPlan={() => {
@@ -356,29 +412,27 @@ export default function Planner() {
         }}
       />
       <div className={`workspace${open ? " open" : ""}`}>
-        {open && (
-          <aside className="rail" id="planner-rail" aria-label="Route planner" data-sheet={sheet}>
+        <aside className="rail" id="planner-rail" aria-label="Route planner" data-sheet={sheet} inert={!open}>
+          <div className="rail-inner">
             <div className="rail-head">
-              <h2 className="only-desktop">Plan route</h2>
+              <p className="eyebrow rail-title only-desktop"><b>/</b> Planner</p>
               <button
                 type="button" className="rail-toggle only-mobile" aria-expanded={sheet === "full"}
                 aria-controls="planner-body" onClick={() => setSheet(sheet === "full" ? "peek" : "full")}
               >
+                <span className="rail-grab" aria-hidden="true" />
                 <span className="rail-summary">
                   {result ? (
                     <>
-                      <strong>{formatKm(result.route.distanceM)} km</strong>
-                      <span>{formatDuration(result.route.durationS)}</span>
+                      <strong className="num">{formatKm(result.route.distanceM)} km</strong>
+                      <span className="num">{formatDuration(result.route.durationS)}</span>
+                      {result.route.ascentM !== null && <span className="num">+{result.route.ascentM} m</span>}
                     </>
                   ) : (
-                    <strong>{mode === "loop" ? "Loop" : mode === "route" ? "Route" : "Plan route"}</strong>
+                    <strong>{mode === "loop" ? "Loop" : mode === "route" ? "A to B" : "Plan a route"}</strong>
                   )}
                 </span>
-                <span className="rail-hint">{sheet === "full" ? "Show map" : "Edit route"}</span>
-                <svg className="chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
+                <span className="rail-hint eyebrow">{sheet === "full" ? "Show map" : "Edit"}</span>
               </button>
               <button type="button" className="rail-close" aria-label="Close planner" onClick={() => setOpen(false)}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
@@ -387,135 +441,188 @@ export default function Planner() {
                 </svg>
               </button>
             </div>
+
             <div className="rail-body" id="planner-body">
-            {mode === null ? <ModeChoice onChoose={chooseMode} /> : (
-            <form className="section" onSubmit={another}>
-              <div className="segmented two" role="group" aria-label="What you ride">
-                <button type="button" aria-pressed={mode === "loop"} onClick={() => chooseMode("loop")}>Loop</button>
-                <button type="button" aria-pressed={mode === "route"} onClick={() => chooseMode("route")}>Route</button>
-              </div>
-              <RoutePoints
-                start={start} end={end} mode={mode} stops={stops} picking={picking}
-                onPlace={place} onPick={setPicking} onAddStop={addStop} onRemoveStop={removeStop}
-                onMoveStop={moveStop}
-              />
-              {routeMode ? (
-                <p className="fixed-note">
-                  <strong>Shortest way.</strong> A route always takes the shortest way through your points, in order.
-                </p>
-              ) : (
-                <>
-              <div style={{ marginTop: 24 }}>
-                <h3 className="section-title">Distance</h3>
-                <label htmlFor="km" className="visually-hidden">Distance in kilometres</label>
-                <div className="distance-row">
-                  <input
-                    id="km" className="distance-input" type="number" inputMode="numeric"
-                    min={MIN_KM} max={MAX_KM} step="1" value={km} onChange={(e) => changeDistance(e.target.value)}
-                  />
-                  <span className="unit">km</span>
-                </div>
-                <div className="ruler">
-                  <input
-                    type="range" min={0} max={SLIDER} step="1" aria-label="Distance"
-                    aria-valuetext={`${km} km`} value={validDistance ? toSlider(distance) : 0}
-                    onChange={(e) => changeDistance(String(fromSlider(Number(e.target.value))))}
-                  />
-                  <div className="ruler-scale"><span>{MIN_KM} km</span><span>{MAX_KM} km</span></div>
-                </div>
-                {!validDistance && <p className="error">Enter a distance from {MIN_KM} to {MAX_KM} km.</p>}
-              </div>
-              <div className="climb">
-                <h3 className="section-title">Climbing</h3>
-                <div className="segmented" role="group" aria-label="How hilly the route should be">
-                  {CLIMB_MODES.map((m) => (
-                    <button
-                      key={m.id} type="button" aria-pressed={climbMode === m.id}
-                      onClick={() => setClimbMode(m.id)}
+              {mode === null ? <ModeChoice onChoose={chooseMode} /> : (
+                <form onSubmit={another}>
+                  <section className="sec tight">
+                    <div
+                      className="seg" role="group" aria-label="What you ride"
+                      style={{ "--n": 2, "--i": mode === "route" ? 1 : 0 } as React.CSSProperties}
                     >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="climb-custom">
-                  <label htmlFor="climb">or about</label>
-                  <input
-                    id="climb" className="field" type="number" inputMode="numeric" min={0} max={MAX_CLIMB_M} step="50"
-                    placeholder="any" value={climbMode === "custom" ? customClimb : climbM ?? ""}
-                    onChange={(e) => {
-                      setClimbMode(e.target.value === "" ? "any" : "custom");
-                      setCustomClimb(e.target.value);
-                    }}
+                      <button type="button" aria-pressed={mode === "loop"} onClick={() => chooseMode("loop")}>Loop</button>
+                      <button type="button" aria-pressed={mode === "route"} onClick={() => chooseMode("route")}>A to B</button>
+                    </div>
+                  </section>
+
+                  <section className="sec">
+                    <h3 className="sec-title">{routeMode ? "Points" : "Start"}</h3>
+                    <RoutePoints
+                      start={start} end={end} mode={mode} stops={stops} picking={picking} legs={legParts}
+                      onPlace={place} onPick={setPicking} onAddStop={addStop} onRemoveStop={removeStop}
+                      onMoveStop={moveStop}
+                    />
+                    {routeMode && (
+                      <p className="fixed-note">
+                        <strong>Shortest way.</strong> It runs through your points in order; distance and climbing do not apply.
+                      </p>
+                    )}
+                    {!start && !routeMode && <p className="hint">Choose a start point first. The route then appears by itself.</p>}
+                    {routeMode && !(start && endUsed) && (
+                      <p className="hint">Choose a start and an end point. The route then appears by itself.</p>
+                    )}
+                  </section>
+
+                  {!routeMode && (
+                    <>
+                      <section className="sec">
+                        <h3 className="sec-title">Distance</h3>
+                        <label htmlFor="km" className="visually-hidden">Distance in kilometres</label>
+                        <div className="distance-row">
+                          <input
+                            id="km" className="distance-input num" type="number" inputMode="numeric"
+                            min={MIN_KM} max={MAX_KM} step="1" value={km} onChange={(e) => changeDistance(e.target.value)}
+                          />
+                          <span className="unit">km</span>
+                        </div>
+                        <div className="ruler">
+                          <input
+                            type="range" min={0} max={SLIDER} step="1" aria-label="Distance"
+                            aria-valuetext={`${km} km`} value={validDistance ? toSlider(distance) : 0}
+                            onChange={(e) => changeDistance(String(fromSlider(Number(e.target.value))))}
+                          />
+                          <div className="ruler-ticks" aria-hidden="true">
+                            {RULER.map((v) => (
+                              <span key={v} style={{ left: `${(toSlider(v) / SLIDER) * 100}%` }}>{v}</span>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="chips" role="group" aria-label="Common distances">
+                          {QUICK_KM.map((v) => (
+                            <button
+                              key={v} type="button" className="chip num" aria-pressed={km === String(v)}
+                              onClick={() => changeDistance(String(v))}
+                            >
+                              {v} km
+                            </button>
+                          ))}
+                        </div>
+                        {!validDistance && <p className="error">Enter a distance from {MIN_KM} to {MAX_KM} km.</p>}
+                      </section>
+
+                      <section className="sec">
+                        <h3 className="sec-title">Climbing</h3>
+                        <div
+                          className="seg four" role="group" aria-label="How hilly the route should be"
+                          data-none={climbIndex < 0 ? "" : undefined}
+                          style={{ "--n": 4, "--i": Math.max(0, climbIndex) } as React.CSSProperties}
+                        >
+                          {CLIMB_MODES.map((m) => (
+                            <button
+                              key={m.id} type="button" aria-pressed={climbMode === m.id}
+                              onClick={() => setClimbMode(m.id)}
+                            >
+                              <ClimbGlyph id={m.id} />
+                              {m.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="climb-custom">
+                          <label htmlFor="climb">or about</label>
+                          <input
+                            id="climb" className="field num" type="number" inputMode="numeric" min={0} max={MAX_CLIMB_M} step="50"
+                            placeholder="any" value={climbMode === "custom" ? customClimb : climbM ?? ""}
+                            onChange={(e) => {
+                              setClimbMode(e.target.value === "" ? "any" : "custom");
+                              setCustomClimb(e.target.value);
+                            }}
+                          />
+                          <span className="unit">m climbing</span>
+                        </div>
+                        {climbMode === "custom" && customClimb !== "" && !customOk && (
+                          <p className="error">Enter 0 to {MAX_CLIMB_M} m.</p>
+                        )}
+                        <p className="hint">
+                          {climbM === null
+                            ? "Choose how hilly the ride should be."
+                            : "Picks the best of several route options. It comes close, but cannot hit the number exactly."}
+                        </p>
+                      </section>
+
+                      <section className="sec tight">
+                        <button className={`btn wide${busy ? " is-busy" : ""}`} disabled={!start || !validDistance || busy}>
+                          {busy ? "Finding a route" : result ? "Try another route" : "Generate route"}
+                        </button>
+                      </section>
+                    </>
+                  )}
+                  {error && <section className="sec tight"><p className="error" role="alert">{error}</p></section>}
+                </form>
+              )}
+
+              {result && (
+                <>
+                  <section className="sec" aria-live="polite" aria-label="Your route">
+                    <h3 className="sec-title">Your route</h3>
+                    <RouteStats route={result.route} />
+                    <p className="hint">
+                      {result.direct
+                        ? "The shortest way through your points."
+                        : distanceNote(result.route.distanceM, result.targetM)}
+                    </p>
+                    {!result.direct && result.climbM != null && result.route.ascentM !== null && (
+                      <p className="hint">You asked for about {result.climbM} m of climbing; this route has {result.route.ascentM} m.</p>
+                    )}
+                  </section>
+
+                  {analysis?.ele && (
+                    <section className="sec">
+                      <h3 className="sec-title">Profile</h3>
+                      <ElevationProfile analysis={analysis} onCursor={setCursorIndex} />
+                    </section>
+                  )}
+
+                  <Stages
+                    parts={parts} totalKm={result.route.distanceM / 1000} limitKm={stageKm} onLimit={setStageKm}
+                    focused={focusIndex} onFocus={setFocusIndex}
                   />
-                  <span className="unit">m of climbing</span>
-                </div>
-                {climbMode === "custom" && customClimb !== "" && !customOk && (
-                  <p className="error">Enter 0 to {MAX_CLIMB_M} m.</p>
-                )}
-                <p className="hint">
-                  {climbM === null
-                    ? "Choose how hilly the ride should be."
-                    : "Picks the best of several route options. It comes close, but cannot hit the number exactly."}
-                </p>
-              </div>
-              <button className="button wide" disabled={!start || !validDistance || busy}>
-                {busy ? "Finding a route" : result ? "Try another route" : "Generate route"}
-              </button>
+
+                  <section className="sec">
+                    <h3 className="sec-title">Keep it</h3>
+                    {savedPath ? (
+                      <>
+                        <p className="ok">Route saved. Anyone with the link can see it, including where it starts.</p>
+                        <div className="actions">
+                          <CopyLink path={savedPath} />
+                          <Link className="btn ghost" href={savedPath}>Open shared page</Link>
+                        </div>
+                      </>
+                    ) : !supabaseConfigured ? (
+                      <p className="hint">Saving and sharing need Supabase, which is not set up on this server.</p>
+                    ) : (
+                      <>
+                        <div className="actions">
+                          {user ? (
+                            <button type="button" className={`btn${saving ? " is-busy" : ""}`} onClick={save} disabled={saving}>
+                              {saving ? "Saving" : "Save route"}
+                            </button>
+                          ) : (
+                            <Link className="btn" href="/login">Sign in to save and share</Link>
+                          )}
+                        </div>
+                        {saveError && <p className="error" role="alert">{saveError}</p>}
+                      </>
+                    )}
+                  </section>
                 </>
               )}
-              {!start && !routeMode && <p className="hint">Choose a start point first. The route then appears by itself.</p>}
-              {routeMode && !(start && endUsed) && (
-                <p className="hint">Choose a start and an end point. The route then appears by itself.</p>
-              )}
-              {error && <p className="error" role="alert">{error}</p>}
-            </form>
-            )}
-
-            {result && (
-              <section className="section" aria-live="polite">
-                <h3 className="section-title">Your route</h3>
-                <RouteStats route={result.route} />
-                <p className="hint">
-                  {result.direct
-                    ? "The shortest way through your points."
-                    : distanceNote(result.route.distanceM, result.targetM)}
-                </p>
-                {!result.direct && result.climbM != null && result.route.ascentM !== null && (
-                  <p className="hint">You asked for about {result.climbM} m of climbing; this route has {result.route.ascentM} m.</p>
-                )}
-
-                {savedPath ? (
-                  <>
-                    <p className="ok">Route saved. Anyone with the link can see it, including where it starts.</p>
-                    <div className="actions">
-                      <CopyLink path={savedPath} />
-                      <Link className="button secondary" href={savedPath}>Open shared page</Link>
-                    </div>
-                  </>
-                ) : !supabaseConfigured ? (
-                  <p className="hint">Saving and sharing need Supabase, which is not set up on this server.</p>
-                ) : (
-                  <>
-                    <div className="actions">
-                      {user ? (
-                        <button type="button" className="button" onClick={save} disabled={saving}>
-                          {saving ? "Saving" : "Save route"}
-                        </button>
-                      ) : (
-                        <Link className="button" href="/login">Sign in to save and share</Link>
-                      )}
-                    </div>
-                    {saveError && <p className="error" role="alert">{saveError}</p>}
-                  </>
-                )}
-              </section>
-            )}
             </div>
-          </aside>
-        )}
+          </div>
+        </aside>
 
-        <main className={`stage${open && mode && picking !== null ? " picking" : ""}`}>
+        <main className={`stage${mapPicking ? " picking" : ""}`}>
           {busy && <div className="busy" role="progressbar" aria-label="Generating route" />}
+          {mapPicking && <p className="map-hint" role="status">Click or tap the map to {pickLabel}</p>}
           {result && (
             <div className="stage-actions">
               <ExportRoute
@@ -529,10 +636,29 @@ export default function Planner() {
             end={endUsed ? [endUsed.lng, endUsed.lat] : null}
             stops={routeMode ? stops.map((s) => (s.place ? [s.place.lng, s.place.lat] : null)) : []}
             coordinates={result?.route.coordinates ?? null}
-            onPick={open && mode && picking !== null ? pickOnMap : undefined}
+            onPick={mapPicking ? pickOnMap : undefined}
+            cursor={cursorPoint}
+            focus={focusCoords}
+            stageEnds={stageEnds}
           />
         </main>
       </div>
     </div>
+  );
+}
+
+/** A tiny profile of what each climbing choice means. */
+function ClimbGlyph({ id }: { id: "any" | "flat" | "hilly" | "mountain" }) {
+  const d = {
+    any: "M1 6h22",
+    flat: "M1 8h22",
+    hilly: "M1 9C5 3 8 3 12 8s7 4 11-3",
+    mountain: "M1 11 7 4l4 5 4-7 8 9",
+  }[id];
+  return (
+    <svg width="24" height="12" viewBox="0 0 24 12" fill="none" stroke="currentColor" strokeWidth="1.6"
+      strokeLinecap="round" strokeLinejoin="round" strokeDasharray={id === "any" ? "2 3" : undefined} aria-hidden="true">
+      <path d={d} />
+    </svg>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { formatDuration, formatKm } from "@/lib/format";
+import type { Part } from "@/lib/profile";
 import { MAX_STOPS, type Start } from "@/lib/types";
 import type { Mode } from "./ModeChoice";
 import PlaceSearch from "./PlaceSearch";
@@ -26,6 +28,8 @@ interface Props {
   onAddStop: () => void;
   onRemoveStop: (index: number) => void;
   onMoveStop: (index: number, by: -1 | 1) => void;
+  /** The stretches of the route shown, between neighbouring placed points, in order. */
+  legs?: Part[];
 }
 
 const icon = {
@@ -53,10 +57,12 @@ interface PointProps {
   pickHint: string;
   onSelect: (place: Start) => void;
   onPick: () => void;
+  /** The ride from this point to the next one. */
+  leg?: Part;
   children?: React.ReactNode;
 }
 
-function Point({ kind, marker, id, label, placeholder, value, picking, pickHint, onSelect, onPick, children }: PointProps) {
+function Point({ kind, marker, id, label, placeholder, value, picking, pickHint, onSelect, onPick, leg, children }: PointProps) {
   return (
     <li className={`point ${kind}${picking ? " picking" : ""}`}>
       <span className="point-marker" aria-hidden="true">{marker}</span>
@@ -77,16 +83,26 @@ function Point({ kind, marker, id, label, placeholder, value, picking, pickHint,
           id={id} label={label} hideLabel placeholder={placeholder} value={value} onSelect={onSelect}
           hint={picking ? pickHint : ""}
         />
+        {leg && (
+          <p className="leg num" aria-label={`Next stretch: ${formatKm(leg.distM)} kilometres`}>
+            <span aria-hidden="true">↓</span> {formatKm(leg.distM)} km
+            {leg.ascentM !== null && <> · +{leg.ascentM} m</>} · {formatDuration(leg.durationS)}
+          </p>
+        )}
       </div>
     </li>
   );
 }
 
 export default function RoutePoints({
-  start, end, mode, stops, picking, onPlace, onPick, onAddStop, onRemoveStop, onMoveStop,
+  start, end, mode, stops, picking, onPlace, onPick, onAddStop, onRemoveStop, onMoveStop, legs = [],
 }: Props) {
   const toggle = (target: Target) => onPick(picking === target ? null : target);
   const full = stops.length >= MAX_STOPS;
+  // A leg belongs to the placed point it starts at; rows without a place are not part of the route.
+  const rows = [start, ...stops.map((s) => s.place), end];
+  let used = 0;
+  const legAt = rows.map((place) => (place && mode === "route" ? legs[used++] : undefined));
   return (
     <>
       <ol className="points">
@@ -94,12 +110,14 @@ export default function RoutePoints({
           kind="start" marker="A" id="start" label={mode === "route" ? "Start" : "Start and finish"}
           placeholder="Search an address or place" value={start} picking={picking === "start"}
           pickHint="Tap the map to set the start." onSelect={(p) => onPlace("start", p)} onPick={() => toggle("start")}
+          leg={legAt[0]}
         />
         {mode === "route" && stops.map((stop, i) => (
           <Point
             key={stop.id} kind="stop" marker={String(i + 1)} id={`stop-${stop.id}`} label={`Stop ${i + 1}`}
             placeholder="Search a place to ride through" value={stop.place} picking={picking === i}
             pickHint="Tap the map to place this stop." onSelect={(p) => onPlace(i, p)} onPick={() => toggle(i)}
+            leg={legAt[i + 1]}
           >
             <button
               type="button" className="icon-button" aria-label={`Move stop ${i + 1} up`} title="Move up"

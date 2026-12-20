@@ -20,7 +20,7 @@ export default function CopyLink({ path, secondary = false }: { path: string; se
 
   return (
     <>
-      <button type="button" className={secondary ? "linkbutton" : "button"} onClick={copy}>
+      <button type="button" className={secondary ? "linkbutton" : "btn ghost"} onClick={copy}>
         {state === "copied" ? "Link copied" : "Copy link"}
       </button>
       {state === "manual" && (

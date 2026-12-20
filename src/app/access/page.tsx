@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Wordmark } from "@/components/TopBar";
 
 export const metadata: Metadata = { title: "Access code" };
 
@@ -32,22 +33,29 @@ export default async function Access({
   const { error, left, minutes } = await searchParams;
   const text = message(error, left, minutes);
   return (
-    <div className="page">
-      <header className="top"><span className="wordmark">Veloroute</span></header>
-      <main>
-        <h1>Enter your access code</h1>
-        <form className="form" method="post" action="/api/access">
-          <div>
-            <label htmlFor="code">6-digit code</label>
-            <input
-              id="code" name="code" className="field code" inputMode="numeric" pattern="[0-9]{6}"
-              maxLength={6} autoComplete="off" required autoFocus
-            />
-          </div>
-          <button className="button">Open planner</button>
-          {text && <p className="error" role="alert">{text}</p>}
-        </form>
+    <div className="theme-ink gate">
+      <header className="bar"><Wordmark /></header>
+      <main className="gate-main">
+        <p className="eyebrow"><b>/</b> Access code</p>
+        <div className="split">
+          <h1>
+            <span style={{ display: "block" }}>Six digits</span>
+            <span className="accent">to ride.</span>
+          </h1>
+          <form className="form" method="post" action="/api/access">
+            <div>
+              <label htmlFor="code" className="eyebrow">6-digit code</label>
+              <input
+                id="code" name="code" className="field code" inputMode="numeric" pattern="[0-9]{6}"
+                maxLength={6} autoComplete="off" required autoFocus aria-describedby={text ? "code-error" : undefined}
+              />
+            </div>
+            <button className="btn">Open planner <span className="arrow" aria-hidden="true">→</span></button>
+            {text && <p className="error" id="code-error" role="alert">{text}</p>}
+          </form>
+        </div>
       </main>
+      <footer className="foot"><span>Veloroute</span><span>Routing © openrouteservice</span></footer>
     </div>
   );
 }

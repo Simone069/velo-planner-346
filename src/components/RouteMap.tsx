@@ -5,6 +5,7 @@ import {
   setWorkerUrl, type GeoJSONSource,
 } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { DEFAULT_VIEW, MAP_VIEWS, VIEW_STORAGE_KEY, type MapView, type MapViewId } from "@/lib/map-style";
 import type { Coordinate, LngLat } from "@/lib/types";
 
@@ -15,6 +16,12 @@ interface Props {
   stops?: (LngLat | null)[];
   coordinates: Coordinate[] | null;
   onPick?: (point: LngLat) => void;
+  /** A place on the route to mark, for example under the pointer on the elevation chart. */
+  cursor?: LngLat | null;
+  /** A part of the route to show on its own, such as one day. The rest of the line is dimmed. */
+  focus?: Coordinate[] | null;
+  /** Where each day but the last ends, in order. */
+  stageEnds?: LngLat[];
 }
 
 const line = (coordinates: Coordinate[]) => ({
@@ -29,7 +36,7 @@ function arrowImage(): ImageData {
   canvas.width = canvas.height = 48;
   const c = canvas.getContext("2d")!;
   c.lineCap = c.lineJoin = "round";
-  for (const [color, width] of [["#07100b", 9], ["#ffffff", 3.5]] as const) {
+  for (const [color, width] of [["#0f100d", 9], ["#ffffff", 3.5]] as const) {
     c.strokeStyle = color;
     c.lineWidth = width;
     c.beginPath();
@@ -75,15 +82,20 @@ function tilesLoaded(instance: MapLibre) {
   }
 }
 
-export default function RouteMap({ start, end = null, stops = [], coordinates, onPick }: Props) {
+export default function RouteMap({
+  start, end = null, stops = [], coordinates, onPick, cursor = null, focus = null, stageEnds = [],
+}: Props) {
   const container = useRef<HTMLDivElement>(null);
   const switcher = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const marker = useRef<Marker | null>(null);
   const endMarker = useRef<Marker | null>(null);
   const stopMarkers = useRef<Marker[]>([]);
+  const stageMarkers = useRef<Marker[]>([]);
+  const cursorMarker = useRef<Marker | null>(null);
   const pick = useRef(onPick);
   const shownLine = useRef(coordinates);
+  const shownFocus = useRef(focus);
   const appliedView = useRef<MapViewId | null>(null);
   const viewEffectRan = useRef(false);
   const [ready, setReady] = useState(false);
@@ -92,6 +104,7 @@ export default function RouteMap({ start, end = null, stops = [], coordinates, o
   const [menuOpen, setMenuOpen] = useState(false);
   pick.current = onPick;
   shownLine.current = coordinates;
+  shownFocus.current = focus;
 
   useEffect(() => {
     setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
@@ -144,11 +157,20 @@ export default function RouteMap({ start, end = null, stops = [], coordinates, o
         instance.addSource("route", { type: "geojson", data: line(shownLine.current ?? []) });
         const layout = { "line-cap": "round", "line-join": "round" } as const;
         instance.addLayer({ id: "route-casing", type: "line", source: "route", layout,
-          paint: { "line-color": "#07100b", "line-width": 10 } });
+          paint: { "line-color": "#0f100d", "line-width": 11 } });
         instance.addLayer({ id: "route", type: "line", source: "route", layout,
-          paint: { "line-color": "#52b27f", "line-width": 6 } });
+          paint: { "line-color": "#ff5a2d", "line-width": 6 } });
+        // One part of the route, lit on top of the rest (a day, for example).
+        instance.addSource("focus", { type: "geojson", data: line(shownFocus.current ?? []) });
+        instance.addLayer({ id: "focus-casing", type: "line", source: "focus", layout,
+          paint: { "line-color": "#0f100d", "line-width": 12 } });
+        instance.addLayer({ id: "focus", type: "line", source: "focus", layout,
+          paint: { "line-color": "#eeeadf", "line-width": 6 } });
         // A new style drops images along with the layers.
         if (!instance.hasImage("route-arrow")) instance.addImage("route-arrow", arrowImage(), { pixelRatio: 2 });
+        const dim = shownFocus.current?.length ? 0.4 : 1;
+        instance.setPaintProperty("route", "line-opacity", dim);
+        instance.setPaintProperty("route-casing", "line-opacity", dim);
         instance.addLayer({ id: "route-direction", type: "symbol", source: "route",
           layout: { "symbol-placement": "line", "symbol-spacing": 80, "icon-image": "route-arrow",
             "icon-allow-overlap": true, "icon-ignore-placement": true } });
@@ -166,6 +188,8 @@ export default function RouteMap({ start, end = null, stops = [], coordinates, o
       marker.current = null;
       endMarker.current = null;
       stopMarkers.current = [];
+      stageMarkers.current = [];
+      cursorMarker.current = null;
       setReady(false);
     };
   }, []);
@@ -249,20 +273,64 @@ export default function RouteMap({ start, end = null, stops = [], coordinates, o
     map.current.getSource<GeoJSONSource>("route")?.setData(line(coordinates ?? []));
   }, [coordinates, ready]);
 
-  // Frame the whole route, or move to a newly chosen start.
+  // A lit part dims the rest of the line.
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || !ready) return;
+    instance.getSource<GeoJSONSource>("focus")?.setData(line(focus ?? []));
+    const opacity = focus?.length ? 0.4 : 1;
+    for (const id of ["route", "route-casing"]) instance.setPaintProperty(id, "line-opacity", opacity);
+  }, [focus, ready]);
+
+  // The end of each day.
+  const endsKey = stageEnds.map((p) => p.join(",")).join("|");
+  useEffect(() => {
+    stageMarkers.current.forEach((m) => m.remove());
+    stageMarkers.current = [];
+    const instance = map.current;
+    if (!instance) return;
+    stageEnds.forEach((point, i) => {
+      const element = document.createElement("div");
+      element.className = "stage-marker";
+      element.textContent = String(i + 1).padStart(2, "0");
+      element.title = `End of day ${i + 1}`;
+      stageMarkers.current.push(new Marker({ element }).setLngLat(point).addTo(instance));
+    });
+  }, [endsKey, ready]);
+
+  // The place under the pointer on the elevation chart.
   useEffect(() => {
     const instance = map.current;
     if (!instance) return;
-    if (coordinates?.length) {
+    if (!cursor) {
+      cursorMarker.current?.remove();
+      cursorMarker.current = null;
+      return;
+    }
+    if (cursorMarker.current) {
+      cursorMarker.current.setLngLat(cursor);
+    } else {
+      const element = document.createElement("div");
+      element.className = "cursor-marker";
+      cursorMarker.current = new Marker({ element }).setLngLat(cursor).addTo(instance);
+    }
+  }, [cursor?.[0], cursor?.[1], ready]);
+
+  // Frame the lit part or the whole route, or move to a newly chosen start.
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance) return;
+    const target = focus?.length ? focus : coordinates;
+    if (target?.length) {
       const bounds = new LngLatBounds();
-      coordinates.forEach(([lng, lat]) => bounds.extend([lng, lat]));
+      target.forEach(([lng, lat]) => bounds.extend([lng, lat]));
       const padding = container.current!.clientWidth < 600 ? 36 : 72;
       instance.resize(); // the panel may just have folded, which changes the map's size
       instance.fitBounds(bounds, { padding, duration: 700 });
     } else if (start) {
       instance.easeTo({ center: start, zoom: Math.max(instance.getZoom(), 12), duration: 600 });
     }
-  }, [coordinates, start?.[0], start?.[1]]);
+  }, [coordinates, focus, start?.[0], start?.[1]]);
 
   const current = viewById(viewId);
   return (

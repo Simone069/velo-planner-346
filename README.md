@@ -78,6 +78,13 @@ npm run build
 - The climbing choice for loops (Flat, Hilly, Mountain, or a number of metres) makes the planner try 5 directions instead of 3 and keep the one whose climbing fits best, together with length and tidiness. The result comes close to the wish but cannot match it exactly.
 - The map views (Dark, Light, Standard, 3D) are defined in `src/lib/map-style.ts`; the picker is at the bottom right of the map.
 
+## Design and motion
+
+- `/` is an editorial intro (hero, a scroll-driven "range" section, closing panel); the planner lives at `/plan`. Account, list and admin pages share the paper theme, the planner and shared routes the ink theme (`src/styles/tokens.css`).
+- Smooth scrolling is Lenis, driven by GSAP's ticker; reveals, parallax and the scrubbed sections are GSAP ScrollTrigger (`src/components/motion/`, `src/components/landing/LandingScenes.tsx`). Spotlight glow and magnetic buttons are opt-in attributes (`data-spot`, `data-magnetic`) handled once in `Interactions.tsx`, modelled on React Bits' SpotlightCard and Magnet.
+- With `prefers-reduced-motion: reduce` none of the scripted motion runs and the landing page lays out as a plain article.
+- The elevation chart, grades, stages (days) and per-leg figures are derived in the browser from the route line (`src/lib/profile.ts`, tested in `tests/profile.test.ts`).
+
 ## Limits
 
 - The routing profile favours bike-friendly ways. openrouteservice has no "scenic" option for cycling, so scenery is not optimised.

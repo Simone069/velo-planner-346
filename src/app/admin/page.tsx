@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import Motion from "@/components/motion/Motion";
 import TopBar from "@/components/TopBar";
 import { supabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
@@ -32,10 +33,14 @@ export default async function Admin() {
   const recent = people.filter((u) => u.last_sign_in_at && new Date(u.last_sign_in_at).getTime() > dayAgo).length;
 
   return (
-    <div className="page wide">
+    <div className="theme-paper page">
+      <Motion />
       <TopBar />
       <main>
-        <h1>Admin</h1>
+        <div className="page-head">
+          <p className="eyebrow"><b>/</b> Ledger</p>
+          <h1>Admin</h1>
+        </div>
         {(users.error || logins.error) && (
           <p className="error">Some data could not be loaded. Reload the page to try again.</p>
         )}
@@ -46,7 +51,7 @@ export default async function Admin() {
           <div><dt>Signed in, last 24 h</dt><dd>{recent}</dd></div>
         </dl>
 
-        <h2>Accounts</h2>
+        <h2 className="ledger-title">Accounts</h2>
         <ul className="route-list admin-list">
           {people.map((u) => (
             <li key={u.id}>
@@ -63,7 +68,7 @@ export default async function Admin() {
           ))}
         </ul>
 
-        <h2>Recent sign-ins</h2>
+        <h2 className="ledger-title">Recent sign-ins</h2>
         {logins.data?.length ? (
           <ul className="route-list admin-log">
             {logins.data.map((l) => (

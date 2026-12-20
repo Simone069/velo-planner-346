@@ -37,7 +37,7 @@ export default function ExportRoute({ name, coordinates }: { name: string; coord
   return (
     <div className="export-box" ref={box}>
       <button
-        type="button" className="export-button" aria-haspopup="menu" aria-expanded={open}
+        type="button" className="btn export-button" aria-haspopup="menu" aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"

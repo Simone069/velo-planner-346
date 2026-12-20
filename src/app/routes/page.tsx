@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import Motion from "@/components/motion/Motion";
 import CopyLink from "@/components/CopyLink";
 import TopBar from "@/components/TopBar";
 import { formatDuration, formatKm } from "@/lib/format";
@@ -11,7 +12,7 @@ import DeleteRoute from "./DeleteRoute";
 export const metadata: Metadata = { title: "Saved routes" };
 
 export default async function SavedRoutes() {
-  if (!supabaseConfigured) redirect("/");
+  if (!supabaseConfigured) redirect("/plan");
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) redirect("/login");
@@ -22,19 +23,26 @@ export default async function SavedRoutes() {
     .order("created_at", { ascending: false });
 
   return (
-    <div className="page">
+    <div className="theme-paper page">
+      <Motion />
       <TopBar />
       <main>
-        <h1>Saved routes</h1>
+        <div className="page-head">
+          <p className="eyebrow"><b>/</b> Your library{routes?.length ? ` · ${routes.length}` : ""}</p>
+          <h1>Saved routes</h1>
+        </div>
         {error ? (
           <p className="error">Your routes could not be loaded. Reload the page to try again.</p>
         ) : !routes.length ? (
-          <p>Nothing saved yet. <Link href="/">Plan your first route</Link>.</p>
+          <div className="empty">
+            <p className="lede">Nothing saved yet. Plan a ride and press save.</p>
+            <Link className="btn" href="/plan">Plan your first route <span className="arrow" aria-hidden="true">→</span></Link>
+          </div>
         ) : (
           <ul className="route-list">
             {routes.map((r) => (
-              <li key={r.id}>
-                <span className="figure">{formatKm(r.distance_m)}<small>km</small></span>
+              <li key={r.id} data-spot>
+                <span className="figure num">{formatKm(r.distance_m)}<small>km</small></span>
                 <div>
                   <Link className="name" href={`/r/${r.share_id}`}>{r.name}</Link>
                   <p>{r.start_label}</p>
